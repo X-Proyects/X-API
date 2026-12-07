@@ -1,149 +1,199 @@
 package com.fabian.xapi.utils;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 /**
- * X-Proyects Unified Debug System (canonical implementation).
+ * X-Proyects Unified Debug System.
  * <p>
- * Identical across every X-Proyects plugin â€” only the package changes.
- * <p>
- * Two modes:
- * <ul>
- *   <li>Config debug ({@code debug: true} in config.yml): messages go to CONSOLE only.</li>
- *   <li>Player debug (via {@link #setDebugPlayer(UUID)}): messages go to that PLAYER.</li>
- * </ul>
- * The owning plugin calls {@link #init(Plugin, String)} on enable and
- * {@link #setDebug(boolean)} whenever its config is (re)loaded.
+ * Supports isolated per-plugin debug contexts via {@link #forPlugin(Plugin, String)}
+ * so multiple plugins sharing X-API do not overwrite each other's state, while
+ * preserving the static facade methods for backward compatibility.
  */
 public final class DebugLogger {
 
-    private static Plugin plugin;
-    private static String pluginName = "X-Plugin";
-    private static boolean configDebug = false;
-    private static volatile UUID debugPlayerId = null;
+    private static final Map<String, Context> CONTEXTS = new ConcurrentHashMap<>();
+    private static volatile Context defaultContext = new Context(null, "X-Plugin");
 
     private DebugLogger() {
-        // Static utility class â€” no instances
+        // Static utility class — no instances
     }
 
     /**
-     * Initializes the debug system. Call once from onEnable().
+     * Returns an isolated {@link Context} for the given plugin.
+     */
+    public static Context forPlugin(Plugin owningPlugin, String name) {
+        if (owningPlugin == null) {
+            if (name != null && !name.isEmpty()) {
+                defaultContext.setPluginName(name);
+            }
+            return defaultContext;
+        }
+        String key = owningPlugin.getName();
+        Context ctx = CONTEXTS.computeIfAbsent(key, k -> new Context(owningPlugin, name != null ? name : k));
+        ctx.setPlugin(owningPlugin);
+        if (name != null && !name.isEmpty()) {
+            ctx.setPluginName(name);
+        }
+        return ctx;
+    }
+
+    /**
+     * Returns an isolated {@link Context} for the given plugin using its plugin name.
+     */
+    public static Context forPlugin(Plugin owningPlugin) {
+        return forPlugin(owningPlugin, owningPlugin != null ? owningPlugin.getName() : null);
+    }
+
+    /**
+     * Unregisters a plugin's debug context (optional cleanup on disable).
+     */
+    public static void unregister(Plugin owningPlugin) {
+        if (owningPlugin != null) {
+            CONTEXTS.remove(owningPlugin.getName());
+        }
+    }
+
+    /**
+     * Initializes the default debug context. Call once from onEnable().
      *
      * @param owningPlugin the plugin instance
      * @param name         display name, e.g. "X-Chat"
      */
     public static void init(Plugin owningPlugin, String name) {
-        plugin = owningPlugin;
-        pluginName = name != null ? name : "X-Plugin";
+        defaultContext = forPlugin(owningPlugin, name);
     }
 
-    /**
-     * Sets config-based debug (console output). Call on enable and on every config reload.
-     */
     public static void setDebug(boolean enabled) {
-        configDebug = enabled;
+        defaultContext.setDebug(enabled);
     }
 
-    /**
-     * Sets or clears the player that receives debug output (command-toggled debug).
-     */
     public static void setDebugPlayer(UUID playerId) {
-        debugPlayerId = playerId;
+        defaultContext.setDebugPlayer(playerId);
     }
 
     public static UUID getDebugPlayer() {
-        return debugPlayerId;
+        return defaultContext.getDebugPlayer();
     }
 
-    /**
-     * Checks if debug mode is active (either via config or via command).
-     */
     public static boolean isDebugEnabled() {
-        return configDebug || debugPlayerId != null;
+        return defaultContext.isDebugEnabled();
     }
 
-    /**
-     * Checks if config-based debug is active (console output).
-     */
     public static boolean isConfigDebug() {
-        return configDebug;
+        return defaultContext.isConfigDebug();
     }
 
-    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    //  LOGGING API
-    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    /**
-     * Logs a debug message with the standard debug prefix.
-     */
     public static void debug(String message) {
-        if (!isDebugEnabled()) return;
-        send(message);
+        defaultContext.debug(message);
     }
 
-    /**
-     * Logs a debug message with a category prefix.
-     * Output format: [DEBUG] [Category] message
-     */
     public static void debug(String category, String message) {
-        if (!isDebugEnabled()) return;
-        send("[" + category + "] " + message);
+        defaultContext.debug(category, message);
     }
 
-    /**
-     * Logs a debug message with a category prefix and includes a stack trace.
-     */
     public static void debug(String category, String message, Throwable throwable) {
-        if (!isDebugEnabled()) return;
-        send("[" + category + "] " + message);
-        if (throwable != null) {
-            Logger logger = plugin != null ? plugin.getLogger() : Bukkit.getLogger();
-            logger.warning("[" + pluginName + "] Debug exception: " + throwable);
-            throwable.printStackTrace();
-        }
+        defaultContext.debug(category, message, throwable);
     }
 
-    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    //  ROUTING
-    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
     /**
-     * Routes the message to the appropriate recipient:
-     * <ul>
-     *   <li>If a player enabled debug via command â†’ that player (config debug still logs to console)</li>
-     *   <li>If debug is enabled via config â†’ console</li>
-     * </ul>
+     * Isolated debug logger context for a single plugin.
      */
-    private static void send(String message) {
-        String prefix = "&8[&bDEBUG&8] &f[" + pluginName + "&f]&r &7";
-        String formatted = ChatColor.translateAlternateColorCodes('&', prefix + message);
+    public static final class Context {
 
-        // Player debug via command
-        UUID id = debugPlayerId;
-        if (id != null) {
-            Player debugPlayer = Bukkit.getPlayer(id);
-            if (debugPlayer != null && debugPlayer.isOnline()) {
-                debugPlayer.sendMessage(formatted);
-                // Config debug still goes to console independently
-                if (configDebug) {
-                    Bukkit.getConsoleSender().sendMessage(formatted);
-                }
-                return;
-            } else {
-                // Player went offline, clean up
-                debugPlayerId = null;
+        private volatile Plugin plugin;
+        private volatile String pluginName;
+        private volatile boolean configDebug = false;
+        private volatile UUID debugPlayerId = null;
+
+        private Context(Plugin plugin, String pluginName) {
+            this.plugin = plugin;
+            this.pluginName = pluginName != null ? pluginName : "X-Plugin";
+        }
+
+        private void setPlugin(Plugin plugin) {
+            this.plugin = plugin;
+        }
+
+        private void setPluginName(String name) {
+            if (name != null) {
+                this.pluginName = name;
             }
         }
 
-        // Config debug â†’ console only
-        if (configDebug) {
-            Bukkit.getConsoleSender().sendMessage(formatted);
+        public void setDebug(boolean enabled) {
+            this.configDebug = enabled;
+        }
+
+        public void setDebugPlayer(UUID playerId) {
+            this.debugPlayerId = playerId;
+        }
+
+        public UUID getDebugPlayer() {
+            return debugPlayerId;
+        }
+
+        public boolean isDebugEnabled() {
+            return configDebug || debugPlayerId != null;
+        }
+
+        public boolean isConfigDebug() {
+            return configDebug;
+        }
+
+        public void debug(String message) {
+            if (!isDebugEnabled()) return;
+            send(message);
+        }
+
+        public void debug(String category, String message) {
+            if (!isDebugEnabled()) return;
+            send("[" + category + "] " + message);
+        }
+
+        public void debug(String category, String message, Throwable throwable) {
+            if (!isDebugEnabled()) return;
+            send("[" + category + "] " + message);
+            if (throwable != null) {
+                Logger logger = plugin != null ? plugin.getLogger() : Bukkit.getLogger();
+                logger.log(java.util.logging.Level.WARNING, "[" + pluginName + "] Debug exception", throwable);
+            }
+        }
+
+        private void send(String message) {
+            String prefix = "&8[&bDEBUG&8] &f[" + pluginName + "&f]&r &7";
+            String formatted = com.fabian.xapi.colors.TextUtil.translateColors(prefix + message);
+
+            UUID id = debugPlayerId;
+            if (id != null) {
+                org.bukkit.entity.Player debugPlayer = Bukkit.getPlayer(id);
+                if (debugPlayer != null && debugPlayer.isOnline()) {
+                    if (plugin != null && plugin.isEnabled()) {
+                        com.fabian.xapi.scheduler.SchedulerUtil.runEntity(plugin, debugPlayer, () -> {
+                            if (debugPlayer.isOnline()) {
+                                debugPlayer.sendMessage(formatted);
+                            }
+                        });
+                    } else if (Bukkit.isPrimaryThread()) {
+                        debugPlayer.sendMessage(formatted);
+                    }
+                    if (configDebug) {
+                        Bukkit.getConsoleSender().sendMessage(formatted);
+                    }
+                    return;
+                } else {
+                    debugPlayerId = null;
+                }
+            }
+
+            if (configDebug) {
+                Bukkit.getConsoleSender().sendMessage(formatted);
+            }
         }
     }
 }

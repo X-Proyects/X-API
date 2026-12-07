@@ -1,13 +1,14 @@
 package com.fabian.xapi;
 
+import com.fabian.xapi.colors.TextUtil;
 import com.fabian.xapi.commands.XAPICommand;
+import com.fabian.xapi.menu.MenuListener;
 import com.fabian.xapi.metrics.Metrics;
 import com.fabian.xapi.scheduler.SchedulerUtil;
 import com.fabian.xapi.scheduler.ServerSupport;
 import com.fabian.xapi.update.UpdateChecker;
 import com.fabian.xapi.utils.DebugLogger;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -30,6 +31,7 @@ public final class XAPIPlugin extends JavaPlugin {
     private static XAPIPlugin instance;
     private UpdateChecker updateChecker;
     private Metrics metrics;
+    private DebugLogger.Context debugLogger;
 
     public static XAPIPlugin getInstance() {
         return instance;
@@ -39,18 +41,25 @@ public final class XAPIPlugin extends JavaPlugin {
     public void onLoad() {
         instance = this;
         XAPI.init(this);
-        XAPI.loadAdventureLibraries();
+        try {
+            XAPI.loadAdventureLibraries();
+        } catch (Throwable t) {
+            getLogger().warning("Could not load Adventure libraries at runtime (falling back to legacy colors): " + t.getMessage());
+        }
     }
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        DebugLogger.init(this, "X-API");
-        DebugLogger.setDebug(getConfig().getBoolean("debug", false));
+        this.debugLogger = DebugLogger.forPlugin(this, "X-API");
+        this.debugLogger.setDebug(getConfig().getBoolean("debug", false));
+
+        // Register shared MenuListener
+        MenuListener.register(this);
 
         // Check for updates
         if (getConfig().getBoolean("updates.check", true) && SPIGOT_RESOURCE_ID > 0) {
-            DebugLogger.debug("Update", "Update checker enabled, scheduling check");
+            debugLogger.debug("Update", "Update checker enabled, scheduling check");
             this.updateChecker = XAPI.createUpdateChecker(this, SPIGOT_RESOURCE_ID);
             SchedulerUtil.runAsyncDelayed(this, () -> updateChecker.checkForUpdates(), 100L);
         }
@@ -66,7 +75,7 @@ public final class XAPIPlugin extends JavaPlugin {
         // Start bStats Metrics if enabled in config.yml
         if (getConfig().getBoolean("metrics", true) && BSTATS_SERVICE_ID > 0) {
             this.metrics = XAPI.createMetrics(this, BSTATS_SERVICE_ID);
-            DebugLogger.debug("Metrics", "bStats Metrics enabled (serviceId=" + BSTATS_SERVICE_ID + ")");
+            debugLogger.debug("Metrics", "bStats Metrics enabled (serviceId=" + BSTATS_SERVICE_ID + ")");
         }
 
         // Register update notification listener
@@ -78,24 +87,24 @@ public final class XAPIPlugin extends JavaPlugin {
                 if (!getConfig().getBoolean("updates.notify-on-join", true)) return;
                 if (updateChecker == null) return;
                 if (updateChecker.isUpdateAvailable()) {
-                    DebugLogger.debug("UpdateListener", "Notifying admin " + player.getName() + " about update");
+                    debugLogger.debug("UpdateListener", "Notifying admin " + player.getName() + " about update");
                     String current = getDescription().getVersion();
                     String latest = updateChecker.getLatestVersion();
-                    player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                            "&8[&bX-API&8] &eA new version is available: &a" + latest + " &e(current: &c" + current + "&e)"));
-                    player.sendMessage(ChatColor.translateAlternateColorCodes('&',
-                            "&8[&bX-API&8] &7Download it at: &f" + updateChecker.getDownloadUrl()));
+                    TextUtil.sendMessage(player,
+                            "&8[&bX-API&8] &eA new version is available: &a" + latest + " &e(current: &c" + current + "&e)");
+                    TextUtil.sendMessage(player,
+                            "&8[&bX-API&8] &7Download it at: &f" + updateChecker.getDownloadUrl());
                 }
             }
         }, this);
 
-        Bukkit.getConsoleSender().sendMessage(ChatColor.translateAlternateColorCodes('&',
+        Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8] &7----------------------------------------------"));
-        Bukkit.getConsoleSender().sendMessage(ChatColor.translateAlternateColorCodes('&',
+        Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8]   &aEnabled v" + getDescription().getVersion() + "! Shared library active."));
-        Bukkit.getConsoleSender().sendMessage(ChatColor.translateAlternateColorCodes('&',
+        Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8]   &7Platform: &f" + ServerSupport.getServerType()));
-        Bukkit.getConsoleSender().sendMessage(ChatColor.translateAlternateColorCodes('&',
+        Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8] &7----------------------------------------------"));
     }
 
@@ -105,15 +114,20 @@ public final class XAPIPlugin extends JavaPlugin {
             metrics.shutdown();
             metrics = null;
         }
-        Bukkit.getConsoleSender().sendMessage(ChatColor.translateAlternateColorCodes('&',
+        DebugLogger.unregister(this);
+        Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8] &7----------------------------------------------"));
-        Bukkit.getConsoleSender().sendMessage(ChatColor.translateAlternateColorCodes('&',
+        Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8]   &cDisabled v" + getDescription().getVersion() + "! Out."));
-        Bukkit.getConsoleSender().sendMessage(ChatColor.translateAlternateColorCodes('&',
+        Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8] &7----------------------------------------------"));
     }
 
     public UpdateChecker getUpdateChecker() {
         return updateChecker;
+    }
+
+    public DebugLogger.Context getDebugLogger() {
+        return debugLogger;
     }
 }
