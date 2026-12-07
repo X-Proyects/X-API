@@ -1,0 +1,7 @@
+# X-API Configuration
+debug: false
+metrics: true
+
+updates:
+  check: true
+  notify-on-join: true

@@ -1,0 +1,20 @@
+name: X-API
+version: ${project.version}
+main: com.fabian.xapi.XAPIPlugin
+api-version: '1.13'
+folia-supported: true
+description: Shared library plugin for the X-Projects plugin suite.
+authors: [Fabián ツ]
+website: https://github.com/orgs/X-Proyects/
+
+commands:
+  xapi:
+    description: Main command for X-API.
+    aliases: [xpi]
+    usage: /<command> <help|reload|update>
+    permission: xapi.admin
+
+permissions:
+  xapi.admin:
+    description: Allows access to X-API admin commands and update notifications.
+    default: op
