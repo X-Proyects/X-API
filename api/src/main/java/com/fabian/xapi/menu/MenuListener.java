@@ -108,15 +108,10 @@ public class MenuListener implements Listener {
         try {
             return event.getClickedInventory();
         } catch (NoSuchMethodError ignored) {
-            return (rawSlot >= 0 && rawSlot < topSize) ? top : null;
-        }
-    }
-
-    private static Inventory getClickedInventory(InventoryClickEvent event, Inventory top, int rawSlot, int topSize) {
-        try {
-            return event.getClickedInventory();
-        } catch (NoSuchMethodError ignored) {
-            return (rawSlot >= 0 && rawSlot < topSize) ? top : null;
+            if (rawSlot >= 0 && rawSlot < topSize) {
+                return top;
+            }
+            return rawSlot >= topSize ? event.getWhoClicked().getInventory() : null;
         }
     }
 
