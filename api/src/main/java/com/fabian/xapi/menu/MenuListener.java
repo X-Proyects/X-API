@@ -112,6 +112,14 @@ public class MenuListener implements Listener {
         }
     }
 
+    private static Inventory getClickedInventory(InventoryClickEvent event, Inventory top, int rawSlot, int topSize) {
+        try {
+            return event.getClickedInventory();
+        } catch (NoSuchMethodError ignored) {
+            return (rawSlot >= 0 && rawSlot < topSize) ? top : null;
+        }
+    }
+
     private static boolean isAirOrEmpty(ItemStack item) {
         if (item == null) return true;
         Material type = item.getType();
