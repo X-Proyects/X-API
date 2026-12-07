@@ -111,6 +111,13 @@ public final class XAPI {
         return libraryManager;
     }
 
+    public static void addRepository(String url) {
+        ensureInitialized();
+        if (url != null && !url.isEmpty()) {
+            libraryManager.addRepository(url);
+        }
+    }
+
     public static void loadLibrary(String groupId, String artifactId, String version) {
         ensureInitialized();
         Library lib = Library.builder()

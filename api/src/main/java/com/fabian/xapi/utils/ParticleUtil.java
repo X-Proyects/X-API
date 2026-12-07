@@ -4,10 +4,7 @@ import org.bukkit.Color;
 import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Registry;
-import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -171,8 +168,14 @@ public final class ParticleUtil {
     private static final class ModernSupport {
         private static final Map<String, String> LEGACY_TO_MODERN = new HashMap<>();
         private static final Map<String, String> MODERN_TO_LEGACY = new HashMap<>();
-        private static Registry<?> particleRegistry;
+        private static final boolean HAS_REGISTRY;
         private static Method particleValueOfMethod;
+
+        private static final Class<?> DUST_OPTIONS_CLASS = findClass("org.bukkit.Particle$DustOptions");
+        private static final Class<?> DUST_TRANSITION_CLASS = findClass("org.bukkit.Particle$DustTransition");
+        private static final Class<?> BLOCK_DATA_CLASS = findClass("org.bukkit.block.data.BlockData");
+        private static final Class<?> MATERIAL_DATA_CLASS = findClass("org.bukkit.material.MaterialData");
+        private static final Method CREATE_BLOCK_DATA_METHOD = findMethod(Material.class, "createBlockData");
 
         static {
             registerAlias("REDSTONE", "DUST");
@@ -209,17 +212,14 @@ public final class ParticleUtil {
             registerAlias("MOB_APPEARANCE", "ELDER_GUARDIAN");
             registerAlias("TOTEM", "TOTEM_OF_UNDYING");
 
+            boolean hasReg = false;
             try {
                 Class.forName("org.bukkit.Registry");
                 Class.forName("org.bukkit.NamespacedKey");
-                Field particleField = Registry.class.getField("PARTICLE_TYPE");
-                Object reg = particleField.get(null);
-                if (reg instanceof Registry) {
-                    particleRegistry = (Registry<?>) reg;
-                }
+                hasReg = ParticleRegistryLookup.isAvailable();
             } catch (Throwable ignored) {
-                particleRegistry = null;
             }
+            HAS_REGISTRY = hasReg;
 
             if (Particle.class.isEnum()) {
                 try {
@@ -227,6 +227,22 @@ public final class ParticleUtil {
                 } catch (Throwable ignored) {
                     particleValueOfMethod = null;
                 }
+            }
+        }
+
+        private static Class<?> findClass(String name) {
+            try {
+                return Class.forName(name);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static Method findMethod(Class<?> owner, String name, Class<?>... params) {
+            try {
+                return owner.getMethod(name, params);
+            } catch (Throwable ignored) {
+                return null;
             }
         }
 
@@ -262,16 +278,16 @@ public final class ParticleUtil {
         }
 
         private static Particle resolveDirect(String name) {
-            if (particleRegistry != null) {
+            if (HAS_REGISTRY) {
                 String keyPart = name.toLowerCase(Locale.ROOT);
                 if (keyPart.startsWith("minecraft:")) {
                     keyPart = keyPart.substring("minecraft:".length());
                 }
-                Particle found = lookupRegistry(keyPart);
+                Particle found = ParticleRegistryLookup.lookup(keyPart);
                 if (found != null) return found;
 
                 if (keyPart.contains(".")) {
-                    found = lookupRegistry(keyPart.replace('.', '_'));
+                    found = ParticleRegistryLookup.lookup(keyPart.replace('.', '_'));
                     if (found != null) return found;
                 }
             }
@@ -300,19 +316,6 @@ public final class ParticleUtil {
             return null;
         }
 
-        @SuppressWarnings("deprecation")
-        private static Particle lookupRegistry(String key) {
-            try {
-                NamespacedKey nsKey = NamespacedKey.minecraft(key);
-                Object val = particleRegistry.get(nsKey);
-                if (val instanceof Particle) {
-                    return (Particle) val;
-                }
-            } catch (Throwable ignored) {
-            }
-            return null;
-        }
-
         private static void spawn(Player player, String particleName, Location location, int count,
                                   double offsetX, double offsetY, double offsetZ, double extra, Object data) {
             Particle particle = resolve(particleName);
@@ -333,19 +336,36 @@ public final class ParticleUtil {
         }
 
         private static Object defaultDataFor(Class<?> dataType) {
-            if (dataType == Particle.DustOptions.class) {
-                return new Particle.DustOptions(Color.RED, 1.0F);
-            }
-            if ("org.bukkit.Particle$DustTransition".equals(dataType.getName())) {
+            if (DUST_OPTIONS_CLASS != null && DUST_OPTIONS_CLASS.isAssignableFrom(dataType)) {
                 try {
-                    Constructor<?> ctor = dataType.getConstructor(Color.class, Color.class, float.class);
+                    Constructor<?> ctor = DUST_OPTIONS_CLASS.getConstructor(Color.class, float.class);
+                    return ctor.newInstance(Color.RED, 1.0F);
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+            if (DUST_TRANSITION_CLASS != null && DUST_TRANSITION_CLASS.isAssignableFrom(dataType)) {
+                try {
+                    Constructor<?> ctor = DUST_TRANSITION_CLASS.getConstructor(Color.class, Color.class, float.class);
                     return ctor.newInstance(Color.RED, Color.WHITE, 1.0F);
                 } catch (Throwable ignored) {
                     return null;
                 }
             }
-            if (BlockData.class.isAssignableFrom(dataType)) {
-                return Material.STONE.createBlockData();
+            if (BLOCK_DATA_CLASS != null && BLOCK_DATA_CLASS.isAssignableFrom(dataType) && CREATE_BLOCK_DATA_METHOD != null) {
+                try {
+                    return CREATE_BLOCK_DATA_METHOD.invoke(Material.STONE);
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+            if (MATERIAL_DATA_CLASS != null && MATERIAL_DATA_CLASS.isAssignableFrom(dataType)) {
+                try {
+                    Constructor<?> ctor = MATERIAL_DATA_CLASS.getConstructor(Material.class);
+                    return ctor.newInstance(Material.STONE);
+                } catch (Throwable ignored) {
+                    return null;
+                }
             }
             if (ItemStack.class.isAssignableFrom(dataType)) {
                 return new ItemStack(Material.STONE);
@@ -358,6 +378,40 @@ public final class ParticleUtil {
             }
             if (dataType == Integer.class || dataType == int.class) {
                 return 0;
+            }
+            return null;
+        }
+    }
+
+    private static final class ParticleRegistryLookup {
+        private static org.bukkit.Registry<?> particleRegistry;
+
+        static {
+            try {
+                Field particleField = org.bukkit.Registry.class.getField("PARTICLE_TYPE");
+                Object reg = particleField.get(null);
+                if (reg instanceof org.bukkit.Registry) {
+                    particleRegistry = (org.bukkit.Registry<?>) reg;
+                }
+            } catch (Throwable ignored) {
+                particleRegistry = null;
+            }
+        }
+
+        private static boolean isAvailable() {
+            return particleRegistry != null;
+        }
+
+        @SuppressWarnings("deprecation")
+        private static Particle lookup(String key) {
+            if (particleRegistry == null) return null;
+            try {
+                org.bukkit.NamespacedKey nsKey = org.bukkit.NamespacedKey.minecraft(key);
+                Object val = particleRegistry.get(nsKey);
+                if (val instanceof Particle) {
+                    return (Particle) val;
+                }
+            } catch (Throwable ignored) {
             }
             return null;
         }

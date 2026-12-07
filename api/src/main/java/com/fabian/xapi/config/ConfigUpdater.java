@@ -150,7 +150,7 @@ public final class ConfigUpdater {
 
             if (isBlockScalarIndicator(afterColon)) {
                 blockScalarIndent = indent;
-            } else if (afterColon.isEmpty()) {
+            } else if (afterColon.isEmpty() || "{}".equals(afterColon)) {
                 sectionLineIndex.put(dotted, i);
                 indentStack.add(new int[]{indent});
                 pathStack.add(dotted);
@@ -226,6 +226,9 @@ public final class ConfigUpdater {
 
             List<String> linesToInsert = new ArrayList<>();
             for (AnchorGroup group : groups) {
+                if (group.ancestorLineIdx >= 0 && group.ancestorLineIdx < lines.size()) {
+                    lines.set(group.ancestorLineIdx, stripEmptyFlowMap(lines.get(group.ancestorLineIdx)));
+                }
                 writePendingNodes(group.roots, linesToInsert);
             }
             for (String newLine : linesToInsert) {
@@ -245,18 +248,38 @@ public final class ConfigUpdater {
     private static void writePendingNodes(Map<String, PendingNode> nodes, List<String> out) {
         for (PendingNode node : nodes.values()) {
             String formattedKey = formatKey(node.name);
-            if (node.isSection || !node.children.isEmpty()) {
+            if (!node.children.isEmpty()) {
                 out.add(spaces(node.indent) + formattedKey + ":");
                 writePendingNodes(node.children, out);
+            } else if (node.isSection) {
+                out.add(spaces(node.indent) + formattedKey + ": {}");
             } else {
                 out.add(spaces(node.indent) + formattedKey + ": " + formatValue(node.value));
             }
         }
     }
 
+    private static String stripEmptyFlowMap(String line) {
+        int colonIdx = findKeyColonIndex(line);
+        if (colonIdx == -1) return line;
+        String before = line.substring(0, colonIdx + 1);
+        String after = line.substring(colonIdx + 1);
+        String trimmedAfter = after.trim();
+        if (trimmedAfter.equals("{}")) {
+            return before;
+        }
+        if (trimmedAfter.startsWith("{}")) {
+            int bracePos = after.indexOf("{}");
+            return before + after.substring(0, bracePos) + after.substring(bracePos + 2);
+        }
+        return line;
+    }
+
     private static String formatKey(String key) {
         if (key == null || key.isEmpty()) return "''";
-        if (key.contains(":") || key.contains("#") || key.startsWith(" ") || key.endsWith(" ")) {
+        if (key.contains(":") || key.contains("#") || key.contains(",")
+                || key.contains("[") || key.contains("]") || key.contains("{") || key.contains("}")
+                || key.startsWith(" ") || key.endsWith(" ") || key.startsWith("-")) {
             return "\"" + key.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
         }
         return key;
@@ -394,7 +417,29 @@ public final class ConfigUpdater {
             sb.append("]");
             return sb.toString();
         }
+        if (value instanceof ConfigurationSection) {
+            return formatMap(((ConfigurationSection) value).getValues(false));
+        }
+        if (value instanceof Map) {
+            return formatMap((Map<?, ?>) value);
+        }
         return value.toString();
+    }
+
+    private static String formatMap(Map<?, ?> map) {
+        if (map == null || map.isEmpty()) return "{}";
+        StringBuilder sb = new StringBuilder("{");
+        int i = 0;
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            String keyStr = entry.getKey() == null ? "''" : formatKey(String.valueOf(entry.getKey()));
+            sb.append(keyStr).append(": ").append(formatValue(entry.getValue()));
+            if (i < map.size() - 1) {
+                sb.append(", ");
+            }
+            i++;
+        }
+        sb.append("}");
+        return sb.toString();
     }
 
     private static final class AnchorGroup {

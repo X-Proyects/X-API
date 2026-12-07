@@ -25,7 +25,7 @@ import java.util.Locale;
 public class LanguageManager {
 
     private final Plugin plugin;
-    private final String prefix;
+    private String prefix;
     private final String filePrefix;
     private final String[] defaultLanguages;
     private FileConfiguration langConfig;
@@ -298,6 +298,50 @@ public class LanguageManager {
         loadLanguage();
     }
 
+    /**
+     * Overwrites a single language file on disk with a fresh copy from the JAR and reloads if active.
+     */
+    public void forceNew(String lang) {
+        if (lang == null || lang.isEmpty()) return;
+        String normalized = lang.toLowerCase(Locale.ROOT).replaceFirst("^messages_", "");
+        if (!isValidLanguageCode(normalized)) return;
+
+        File langDir = new File(plugin.getDataFolder(), "messages");
+        if (!langDir.exists()) {
+            langDir.mkdirs();
+        }
+        String resPath = resourcePathFor(normalized);
+        if (plugin.getResource(resPath) != null) {
+            plugin.saveResource(resPath, true);
+        }
+        if (normalized.equals(currentLanguage)) {
+            loadLanguage();
+        }
+    }
+
+    /**
+     * Keeps existing translations for a single language file on disk and merges any missing keys from the JAR,
+     * reloading if it is currently active.
+     */
+    public void forceKeep(String lang) {
+        if (lang == null || lang.isEmpty()) return;
+        String normalized = lang.toLowerCase(Locale.ROOT).replaceFirst("^messages_", "");
+        if (!isValidLanguageCode(normalized)) return;
+
+        File langDir = new File(plugin.getDataFolder(), "messages");
+        if (!langDir.exists()) {
+            langDir.mkdirs();
+        }
+        extractIfMissing(langDir, normalized);
+        File file = new File(langDir, fileNameFor(normalized));
+        if (file.exists()) {
+            ConfigUpdater.update(plugin, resourcePathFor(normalized), file);
+        }
+        if (normalized.equals(currentLanguage)) {
+            loadLanguage();
+        }
+    }
+
     public String getCurrentLanguage() {
         return currentLanguage;
     }
@@ -306,8 +350,25 @@ public class LanguageManager {
         return prefix;
     }
 
+    public void setPrefix(String prefix) {
+        this.prefix = prefix != null ? prefix : "";
+    }
+
     public void reload() {
         DebugLogger.forPlugin(plugin).debug("LanguageManager", "Reloading language files...");
         loadLanguage();
+    }
+
+    public void reload(String language, String prefix) {
+        if (prefix != null) {
+            this.prefix = prefix;
+        }
+        if (language != null && !language.isEmpty()) {
+            String candidate = language.toLowerCase(Locale.ROOT).replaceFirst("^messages_", "");
+            if (isValidLanguageCode(candidate)) {
+                this.currentLanguage = candidate;
+            }
+        }
+        reload();
     }
 }

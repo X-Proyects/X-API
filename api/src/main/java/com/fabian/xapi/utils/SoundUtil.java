@@ -141,7 +141,7 @@ public final class SoundUtil {
         } catch (Throwable ignored) {
         }
 
-        // 3. Fallback: dotted registry conversion for underscore names without a static field
+        // 3. Fallback: dotted registry conversion & normalized registry index for underscore names
         if (HAS_REGISTRY) {
             String keyPart = name.toLowerCase(Locale.ROOT);
             if (keyPart.startsWith("minecraft:")) {
@@ -151,6 +151,8 @@ public final class SoundUtil {
                 Sound found = RegistryLookup.lookup(toRegistryKeyFallback(keyPart));
                 if (found != null) return found;
             }
+            Sound indexed = RegistryLookup.lookupNormalized(keyPart);
+            if (indexed != null) return indexed;
         }
 
         // 4. Reflective Enum.valueOf fallback (only on < 1.21.3 where Sound is an enum)
@@ -193,19 +195,27 @@ public final class SoundUtil {
     }
 
     public static void play(Player player, Location location, String soundName, float volume, float pitch) {
-        if (player == null || location == null || soundName == null || soundName.isEmpty()) return;
-        Sound sound = resolve(soundName);
+        if (player == null || location == null || soundName == null) return;
+        String trimmed = soundName.trim();
+        if (trimmed.isEmpty()) return;
+        Sound sound = resolve(trimmed);
         if (sound != null) {
             try {
                 player.playSound(location, sound, volume, pitch);
+                return;
             } catch (Throwable ignored) {
             }
+        }
+        try {
+            player.playSound(location, trimmed, volume, pitch);
+        } catch (Throwable ignored) {
         }
     }
 
     private static final class RegistryLookup {
         private static Registry<?> soundRegistry;
         private static Method registryMatchMethod;
+        private static volatile Map<String, Sound> normalizedIndex;
 
         static {
             try {
@@ -258,6 +268,44 @@ public final class SoundUtil {
             } catch (Throwable ignored) {
             }
             return null;
+        }
+
+        private static Sound lookupNormalized(String keyPart) {
+            if (soundRegistry == null || keyPart == null) return null;
+            String stripped = keyPart.replace(".", "").replace("_", "");
+            if (stripped.isEmpty()) return null;
+            return getNormalizedIndex().get(stripped);
+        }
+
+        private static Map<String, Sound> getNormalizedIndex() {
+            Map<String, Sound> cached = normalizedIndex;
+            if (cached != null) {
+                return cached;
+            }
+            synchronized (RegistryLookup.class) {
+                if (normalizedIndex != null) {
+                    return normalizedIndex;
+                }
+                Map<String, Sound> map = new HashMap<>();
+                if (soundRegistry instanceof Iterable<?>) {
+                    try {
+                        Class<?> keyedClass = Class.forName("org.bukkit.Keyed");
+                        Method getKeyMethod = keyedClass.getMethod("getKey");
+                        for (Object entry : (Iterable<?>) soundRegistry) {
+                            if (entry instanceof Sound && keyedClass.isInstance(entry)) {
+                                Object keyObj = getKeyMethod.invoke(entry);
+                                if (keyObj instanceof NamespacedKey) {
+                                    String rawKey = ((NamespacedKey) keyObj).getKey().toLowerCase(Locale.ROOT);
+                                    map.putIfAbsent(rawKey.replace(".", "").replace("_", ""), (Sound) entry);
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                normalizedIndex = map;
+                return map;
+            }
         }
     }
 }

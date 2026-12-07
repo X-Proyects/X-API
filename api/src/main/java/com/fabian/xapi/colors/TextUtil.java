@@ -26,16 +26,8 @@ public final class TextUtil {
     private static final Pattern LEGACY_CODE_PATTERN = Pattern.compile("(?i)&([0-9a-fk-or])");
 
     private static volatile boolean adventureAvailable = false;
-    private static volatile Object miniMessage;
-    private static volatile Object legacySerializer;
-
     private static volatile boolean papiAvailable = false;
     private static volatile Method setPlaceholdersMethod;
-
-    private static volatile boolean audienceChecked = false;
-    private static volatile Class<?> audienceClass;
-    private static volatile Method audienceSendMessageMethod;
-    private static volatile Method audienceSendActionBarMethod;
 
     static {
         ensureAdventure();
@@ -46,20 +38,15 @@ public final class TextUtil {
     }
 
     private static synchronized boolean ensureAdventure() {
-        if (adventureAvailable && miniMessage != null && legacySerializer != null) {
+        if (adventureAvailable) {
             return true;
         }
         try {
             Class.forName("net.kyori.adventure.text.Component");
             Class.forName("net.kyori.adventure.text.minimessage.MiniMessage");
-            miniMessage = MiniMessage.miniMessage();
-            LegacyComponentSerializer.Builder builder = LegacyComponentSerializer.builder().character('\u00a7');
-            if (hasLegacyHexSupport()) {
-                builder.hexColors().useUnusualXRepeatedCharacterHexFormat();
-            }
-            legacySerializer = builder.build();
-            adventureAvailable = true;
-            return true;
+            Class.forName("net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer");
+            adventureAvailable = AdventureBridge.isReady();
+            return adventureAvailable;
         } catch (Throwable ignored) {
             adventureAvailable = false;
             return false;
@@ -81,32 +68,12 @@ public final class TextUtil {
         }
     }
 
-    private static void ensureAudienceMethods() {
-        if (audienceChecked) return;
-        synchronized (TextUtil.class) {
-            if (audienceChecked) return;
-            try {
-                Class<?> audClass = Class.forName("net.kyori.adventure.audience.Audience");
-                Class<?> compClass = Class.forName("net.kyori.adventure.text.Component");
-                audienceSendMessageMethod = audClass.getMethod("sendMessage", compClass);
-                audienceSendActionBarMethod = audClass.getMethod("sendActionBar", compClass);
-                audienceClass = audClass;
-            } catch (Throwable ignored) {
-                audienceClass = null;
-            } finally {
-                audienceChecked = true;
-            }
-        }
-    }
-
     public static String translateColors(String text) {
         if (text == null || text.isEmpty()) return text;
         if (ensureAdventure()) {
-            try {
-                String converted = convertLegacyAndHex(text);
-                Component component = ((MiniMessage) miniMessage).deserialize(converted);
-                return ((LegacyComponentSerializer) legacySerializer).serialize(component);
-            } catch (Throwable ignored) {
+            String translated = AdventureBridge.translateColors(text);
+            if (translated != null) {
+                return translated;
             }
         }
         return ChatColor.translateAlternateColorCodes('&', translateLegacyHexFallback(text));
@@ -224,31 +191,18 @@ public final class TextUtil {
         if (sender instanceof Player) {
             message = applyPapi((Player) sender, message);
         }
-        if (ensureAdventure()) {
-            ensureAudienceMethods();
-            if (audienceClass != null && audienceClass.isInstance(sender) && audienceSendMessageMethod != null) {
-                try {
-                    Component comp = component(message);
-                    audienceSendMessageMethod.invoke(sender, comp);
-                    return;
-                } catch (Throwable ignored) {
-                }
-            }
+        if (ensureAdventure() && AdventureBridge.sendMessage(sender, message)) {
+            return;
         }
         sender.sendMessage(translateColors(message));
     }
 
     public static void sendComponent(CommandSender sender, Component component) {
         if (sender == null || component == null) return;
-        ensureAudienceMethods();
-        if (audienceClass != null && audienceClass.isInstance(sender) && audienceSendMessageMethod != null) {
-            try {
-                audienceSendMessageMethod.invoke(sender, component);
-                return;
-            } catch (Throwable ignored) {
-            }
+        if (!ensureAdventure()) {
+            throw new IllegalStateException("Adventure API is not available.");
         }
-        sender.sendMessage(toLegacyString(component));
+        AdventureBridge.sendComponent(sender, component);
     }
 
     @SuppressWarnings("deprecation")
@@ -256,16 +210,8 @@ public final class TextUtil {
         if (player == null || message == null) return;
         String processed = applyPapi(player, message);
 
-        if (ensureAdventure()) {
-            ensureAudienceMethods();
-            if (audienceClass != null && audienceClass.isInstance(player) && audienceSendActionBarMethod != null) {
-                try {
-                    Component comp = component(processed);
-                    audienceSendActionBarMethod.invoke(player, comp);
-                    return;
-                } catch (Throwable ignored) {
-                }
-            }
+        if (ensureAdventure() && AdventureBridge.sendActionBar(player, processed)) {
+            return;
         }
 
         String legacyText = translateColors(processed);
@@ -338,12 +284,7 @@ public final class TextUtil {
         if (!ensureAdventure()) {
             throw new IllegalStateException("Adventure API is not available.");
         }
-        if (input == null || input.isEmpty()) return Component.empty();
-        try {
-            return ((MiniMessage) miniMessage).deserialize(convertLegacyAndHex(input));
-        } catch (Throwable e) {
-            return Component.text(translateColors(input));
-        }
+        return AdventureBridge.component(input);
     }
 
     public static List<Component> component(List<String> input) {
@@ -359,13 +300,7 @@ public final class TextUtil {
         if (!ensureAdventure()) {
             throw new IllegalStateException("Adventure API is not available.");
         }
-        if (text == null || text.isEmpty()) return Component.empty();
-        text = applyPapi(player, text);
-        try {
-            return ((MiniMessage) miniMessage).deserialize(convertLegacyAndHex(text));
-        } catch (Throwable e) {
-            return Component.text(translateColors(text));
-        }
+        return AdventureBridge.component(applyPapi(player, text));
     }
 
     public static String formatLegacy(Player player, String text) {
@@ -375,14 +310,10 @@ public final class TextUtil {
 
     public static String toLegacyString(Component component) {
         if (component == null) return "";
-        if (!ensureAdventure() || legacySerializer == null) {
+        if (!ensureAdventure()) {
             throw new IllegalStateException("Adventure API is not available.");
         }
-        try {
-            return ((LegacyComponentSerializer) legacySerializer).serialize(component);
-        } catch (Throwable e) {
-            return component.toString();
-        }
+        return AdventureBridge.toLegacyString(component);
     }
 
     public static void send(CommandSender sender, String message) {
@@ -467,5 +398,104 @@ public final class TextUtil {
 
     public static boolean isPapiAvailable() {
         return ensurePapi();
+    }
+
+    private static final class AdventureBridge {
+        private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
+        private static final LegacyComponentSerializer LEGACY_SERIALIZER = buildSerializer();
+        private static final Class<?> AUDIENCE_CLASS = findAudienceClass();
+        private static final Method AUDIENCE_SEND_MESSAGE = findAudienceMethod("sendMessage");
+        private static final Method AUDIENCE_SEND_ACTION_BAR = findAudienceMethod("sendActionBar");
+
+        private static LegacyComponentSerializer buildSerializer() {
+            LegacyComponentSerializer.Builder builder = LegacyComponentSerializer.builder().character('\u00a7');
+            if (TextUtil.hasLegacyHexSupport()) {
+                builder.hexColors().useUnusualXRepeatedCharacterHexFormat();
+            }
+            return builder.build();
+        }
+
+        private static Class<?> findAudienceClass() {
+            try {
+                return Class.forName("net.kyori.adventure.audience.Audience");
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static Method findAudienceMethod(String name) {
+            if (AUDIENCE_CLASS == null) return null;
+            try {
+                return AUDIENCE_CLASS.getMethod(name, Component.class);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static boolean isReady() {
+            return MINI_MESSAGE != null && LEGACY_SERIALIZER != null;
+        }
+
+        private static String translateColors(String text) {
+            try {
+                String converted = TextUtil.convertLegacyAndHex(text);
+                Component component = MINI_MESSAGE.deserialize(converted);
+                return LEGACY_SERIALIZER.serialize(component);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static Component component(String input) {
+            if (input == null || input.isEmpty()) return Component.empty();
+            try {
+                return MINI_MESSAGE.deserialize(TextUtil.convertLegacyAndHex(input));
+            } catch (Throwable e) {
+                return Component.text(TextUtil.translateColors(input));
+            }
+        }
+
+        private static String toLegacyString(Component component) {
+            try {
+                return LEGACY_SERIALIZER.serialize(component);
+            } catch (Throwable e) {
+                return component.toString();
+            }
+        }
+
+        private static boolean sendMessage(CommandSender sender, String message) {
+            if (AUDIENCE_CLASS == null || !AUDIENCE_CLASS.isInstance(sender) || AUDIENCE_SEND_MESSAGE == null) {
+                return false;
+            }
+            try {
+                AUDIENCE_SEND_MESSAGE.invoke(sender, component(message));
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        private static boolean sendActionBar(Player player, String processed) {
+            if (AUDIENCE_CLASS == null || !AUDIENCE_CLASS.isInstance(player) || AUDIENCE_SEND_ACTION_BAR == null) {
+                return false;
+            }
+            try {
+                AUDIENCE_SEND_ACTION_BAR.invoke(player, component(processed));
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        private static void sendComponent(CommandSender sender, Component component) {
+            if (AUDIENCE_CLASS != null && AUDIENCE_CLASS.isInstance(sender) && AUDIENCE_SEND_MESSAGE != null) {
+                try {
+                    AUDIENCE_SEND_MESSAGE.invoke(sender, component);
+                    return;
+                } catch (Throwable ignored) {
+                }
+            }
+            sender.sendMessage(toLegacyString(component));
+        }
     }
 }

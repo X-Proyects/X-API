@@ -143,7 +143,7 @@ public class MenuListener implements Listener {
         // Pass 2: place remainder into first empty slot
         if (remaining > 0) {
             for (int i = 0; i < topSize; i++) {
-                if (top.getItem(i) == null) {
+                if (isAirOrEmpty(top.getItem(i))) {
                     return menu.isProtectedSlot(i);
                 }
             }
