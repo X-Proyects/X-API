@@ -106,6 +106,14 @@ public final class XAPI {
     //  Accessors
     // =========================================================================
 
+    /**
+     * Returns the internal {@code BukkitLibraryManager} instance.
+     *
+     * <p>Note: in the shaded {@code X-API} JAR, {@code net.byteflux.libby} is relocated to
+     * {@code com.fabian.xapi.libby}. Prefer {@link #addRepository(String)} and
+     * {@link #loadLibrary(String, String, String)} in dependent plugins to avoid
+     * package-relocation coupling.</p>
+     */
     public static BukkitLibraryManager getLibraryManager() {
         ensureInitialized();
         return libraryManager;
