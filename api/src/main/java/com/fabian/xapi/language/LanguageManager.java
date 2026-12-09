@@ -3,8 +3,11 @@ package com.fabian.xapi.language;
 import com.fabian.xapi.colors.TextUtil;
 import com.fabian.xapi.config.ConfigUpdater;
 import com.fabian.xapi.utils.DebugLogger;
+import com.fabian.xapi.utils.FileUtil;
+import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.io.File;
@@ -14,9 +17,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -101,10 +108,10 @@ public class LanguageManager {
         // Also extract the configured language if it exists in the JAR even if not in defaultLanguages
         extractIfMissing(langDir, currentLanguage);
 
-        langFile = resolveCaseInsensitiveFile(langDir, fileNameFor(currentLanguage));
+        langFile = FileUtil.resolveCaseInsensitiveFile(langDir, fileNameFor(currentLanguage));
         if (!langFile.exists()) {
             extractIfMissing(langDir, "en");
-            File enFile = resolveCaseInsensitiveFile(langDir, fileNameFor("en"));
+            File enFile = FileUtil.resolveCaseInsensitiveFile(langDir, fileNameFor("en"));
             if (enFile.exists()) {
                 langFile = enFile;
                 currentLanguage = "en";
@@ -118,7 +125,7 @@ public class LanguageManager {
                 plugin.getLogger().warning("Language file '" + langFile.getName() + "' is empty or corrupted. Falling back to 'en'.");
                 if (!"en".equals(currentLanguage)) {
                     extractIfMissing(langDir, "en");
-                    File enFile = resolveCaseInsensitiveFile(langDir, fileNameFor("en"));
+                    File enFile = FileUtil.resolveCaseInsensitiveFile(langDir, fileNameFor("en"));
                     if (enFile.exists()) {
                         FileConfiguration enCfg = loadValidatedYaml(enFile);
                         if (enCfg != null && !enCfg.getKeys(false).isEmpty()) {
@@ -146,52 +153,27 @@ public class LanguageManager {
         listCache.clear();
     }
 
-    private File resolveCaseInsensitiveFile(File dir, String expectedFileName) {
-        File exact = new File(dir, expectedFileName);
-        if (exact.exists() && exact.isFile()) {
-            return exact;
-        }
-        if (dir.exists() && dir.isDirectory()) {
-            File[] files = dir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    if (f.isFile() && f.getName().equalsIgnoreCase(expectedFileName)) {
-                        return f;
-                    }
-                }
-            }
-        }
-        return exact;
-    }
-
-    private void extractIfMissing(File langDir, String lang) {
-        if (!isValidLanguageCode(lang)) return;
-        File out = resolveCaseInsensitiveFile(langDir, fileNameFor(lang));
+    private boolean extractIfMissing(File langDir, String lang) {
+        if (!isValidLanguageCode(lang)) return false;
+        File out = FileUtil.resolveCaseInsensitiveFile(langDir, fileNameFor(lang));
         if (!out.exists()) {
             String resPath = resourcePathFor(lang);
             if (plugin.getResource(resPath) != null) {
                 plugin.saveResource(resPath, false);
+                return true;
             }
         }
+        return false;
     }
 
-    private void overwriteFromJar(File langDir, String lang) {
-        if (!isValidLanguageCode(lang)) return;
+    private boolean overwriteFromJar(File langDir, String lang) {
+        if (!isValidLanguageCode(lang)) return false;
         String resPath = resourcePathFor(lang);
-        if (plugin.getResource(resPath) == null) return;
+        if (plugin.getResource(resPath) == null) return false;
 
-        String expectedName = fileNameFor(lang);
-        if (langDir.exists() && langDir.isDirectory()) {
-            File[] files = langDir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    if (f.isFile() && f.getName().equalsIgnoreCase(expectedName) && !f.getName().equals(expectedName)) {
-                        f.delete();
-                    }
-                }
-            }
-        }
+        FileUtil.deleteOtherCaseVariants(langDir, fileNameFor(lang));
         plugin.saveResource(resPath, true);
+        return true;
     }
 
     private FileConfiguration loadValidatedYaml(File file) {
@@ -236,6 +218,42 @@ public class LanguageManager {
         return value;
     }
 
+    public static Map<String, String> placeholders(Object... keyValues) {
+        if (keyValues == null || keyValues.length < 2) {
+            return Collections.emptyMap();
+        }
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = 0; i + 1 < keyValues.length; i += 2) {
+            if (keyValues[i] != null) {
+                String k = String.valueOf(keyValues[i]);
+                String v = keyValues[i + 1] != null ? String.valueOf(keyValues[i + 1]) : "";
+                map.put(k, v);
+            }
+        }
+        return map;
+    }
+
+    private String resolveBaseTemplate(String path, boolean withPrefix) {
+        if (path == null) {
+            String missing = "&cMessage not found: null";
+            return withPrefix ? joinPrefixAndRaw(missing) : missing;
+        }
+        String raw = lookupString(path);
+        if (raw == null) {
+            DebugLogger.forPlugin(plugin).debug("LanguageManager", "Missing language key: " + path);
+            String missing = "&cMessage not found: " + path;
+            return withPrefix ? joinPrefixAndRaw(missing) : missing;
+        }
+        return withPrefix ? joinPrefixAndRaw(raw) : raw.replace("%prefix%", prefix);
+    }
+
+    private String finalizeMessage(CommandSender sender, String resolved, boolean forceColor) {
+        if (sender instanceof Player) {
+            resolved = TextUtil.applyPapi((Player) sender, resolved);
+        }
+        return (forceColor || translateColorsOnGet) ? TextUtil.translateColors(resolved) : resolved;
+    }
+
     public String getMessage(String path) {
         if (path == null) return translateIfEnabled("&cMessage not found: null");
         String cached = messageCache.get(path);
@@ -256,6 +274,30 @@ public class LanguageManager {
         return formatArgs(getMessage(path), args);
     }
 
+    public String getMessage(String path, Map<String, ?> placeholders) {
+        return translateIfEnabled(formatNamed(resolveBaseTemplate(path, false), placeholders));
+    }
+
+    public String getMessageNamed(String path, Object... keyValues) {
+        return getMessage(path, placeholders(keyValues));
+    }
+
+    public String getMessage(CommandSender sender, String path) {
+        return finalizeMessage(sender, resolveBaseTemplate(path, false), false);
+    }
+
+    public String getMessage(CommandSender sender, String path, Object... args) {
+        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(path, false), args), false);
+    }
+
+    public String getMessage(CommandSender sender, String path, Map<String, ?> placeholders) {
+        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(path, false), placeholders), false);
+    }
+
+    public String getMessageNamed(CommandSender sender, String path, Object... keyValues) {
+        return getMessage(sender, path, placeholders(keyValues));
+    }
+
     public String getColoredMessage(String path) {
         String msg = getMessage(path);
         return translateColorsOnGet ? msg : TextUtil.translateColors(msg);
@@ -263,6 +305,30 @@ public class LanguageManager {
 
     public String getColoredMessage(String path, Object... args) {
         return TextUtil.translateColors(getMessage(path, args));
+    }
+
+    public String getColoredMessage(String path, Map<String, ?> placeholders) {
+        return TextUtil.translateColors(formatNamed(resolveBaseTemplate(path, false), placeholders));
+    }
+
+    public String getColoredMessageNamed(String path, Object... keyValues) {
+        return getColoredMessage(path, placeholders(keyValues));
+    }
+
+    public String getColoredMessage(CommandSender sender, String path) {
+        return finalizeMessage(sender, resolveBaseTemplate(path, false), true);
+    }
+
+    public String getColoredMessage(CommandSender sender, String path, Object... args) {
+        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(path, false), args), true);
+    }
+
+    public String getColoredMessage(CommandSender sender, String path, Map<String, ?> placeholders) {
+        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(path, false), placeholders), true);
+    }
+
+    public String getColoredMessageNamed(CommandSender sender, String path, Object... keyValues) {
+        return getColoredMessage(sender, path, placeholders(keyValues));
     }
 
     public String getRawMessage(String path) {
@@ -293,6 +359,30 @@ public class LanguageManager {
         return formatArgs(getMessageWithPrefix(key), args);
     }
 
+    public String getMessageWithPrefix(String key, Map<String, ?> placeholders) {
+        return translateIfEnabled(formatNamed(resolveBaseTemplate(key, true), placeholders));
+    }
+
+    public String getMessageWithPrefixNamed(String key, Object... keyValues) {
+        return getMessageWithPrefix(key, placeholders(keyValues));
+    }
+
+    public String getMessageWithPrefix(CommandSender sender, String key) {
+        return finalizeMessage(sender, resolveBaseTemplate(key, true), false);
+    }
+
+    public String getMessageWithPrefix(CommandSender sender, String key, Object... args) {
+        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(key, true), args), false);
+    }
+
+    public String getMessageWithPrefix(CommandSender sender, String key, Map<String, ?> placeholders) {
+        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(key, true), placeholders), false);
+    }
+
+    public String getMessageWithPrefixNamed(CommandSender sender, String key, Object... keyValues) {
+        return getMessageWithPrefix(sender, key, placeholders(keyValues));
+    }
+
     private static String formatArgs(String msg, Object... args) {
         if (msg == null || args == null || args.length == 0 || msg.indexOf('{') == -1) {
             return msg;
@@ -317,6 +407,61 @@ public class LanguageManager {
         return sb.toString();
     }
 
+    private static String formatNamed(String msg, Map<String, ?> placeholders) {
+        if (msg == null || msg.isEmpty() || placeholders == null || placeholders.isEmpty()) {
+            return msg;
+        }
+        Map<String, String> tokenMap = new LinkedHashMap<>();
+        for (Map.Entry<String, ?> entry : placeholders.entrySet()) {
+            String key = entry.getKey();
+            if (key == null || key.isEmpty()) continue;
+            String val = entry.getValue() != null ? String.valueOf(entry.getValue()) : "";
+            boolean delimited = (key.startsWith("%") && key.endsWith("%") && key.length() >= 2)
+                    || (key.startsWith("{") && key.endsWith("}") && key.length() >= 2)
+                    || (key.startsWith("<") && key.endsWith(">") && key.length() >= 2);
+            if (delimited) {
+                tokenMap.put(key, val);
+            } else {
+                tokenMap.putIfAbsent("%" + key + "%", val);
+                tokenMap.putIfAbsent("{" + key + "}", val);
+            }
+        }
+        if (tokenMap.isEmpty()) {
+            return msg;
+        }
+
+        List<String> keys = new ArrayList<>(tokenMap.keySet());
+        Collections.sort(keys, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return Integer.compare(b.length(), a.length());
+            }
+        });
+
+        StringBuilder regex = new StringBuilder();
+        for (String token : keys) {
+            if (msg.contains(token)) {
+                if (regex.length() > 0) {
+                    regex.append('|');
+                }
+                regex.append(Pattern.quote(token));
+            }
+        }
+        if (regex.length() == 0) {
+            return msg;
+        }
+
+        Matcher matcher = Pattern.compile(regex.toString()).matcher(msg);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String matched = matcher.group(0);
+            String replacement = tokenMap.get(matched);
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement != null ? replacement : matched));
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
     public String getColoredMessageWithPrefix(String key) {
         String msg = getMessageWithPrefix(key);
         return translateColorsOnGet ? msg : TextUtil.translateColors(msg);
@@ -324,6 +469,30 @@ public class LanguageManager {
 
     public String getColoredMessageWithPrefix(String key, Object... args) {
         return TextUtil.translateColors(getMessageWithPrefix(key, args));
+    }
+
+    public String getColoredMessageWithPrefix(String key, Map<String, ?> placeholders) {
+        return TextUtil.translateColors(formatNamed(resolveBaseTemplate(key, true), placeholders));
+    }
+
+    public String getColoredMessageWithPrefixNamed(String key, Object... keyValues) {
+        return getColoredMessageWithPrefix(key, placeholders(keyValues));
+    }
+
+    public String getColoredMessageWithPrefix(CommandSender sender, String key) {
+        return finalizeMessage(sender, resolveBaseTemplate(key, true), true);
+    }
+
+    public String getColoredMessageWithPrefix(CommandSender sender, String key, Object... args) {
+        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(key, true), args), true);
+    }
+
+    public String getColoredMessageWithPrefix(CommandSender sender, String key, Map<String, ?> placeholders) {
+        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(key, true), placeholders), true);
+    }
+
+    public String getColoredMessageWithPrefixNamed(CommandSender sender, String key, Object... keyValues) {
+        return getColoredMessageWithPrefix(sender, key, placeholders(keyValues));
     }
 
     private String translateIfEnabled(String text) {
@@ -346,13 +515,32 @@ public class LanguageManager {
         return prefix + raw;
     }
 
+    private List<String> getRawTemplateList(String path) {
+        if (path == null) {
+            return Collections.singletonList("&cMessage not found: null");
+        }
+        List<String> list;
+        if (langConfig != null && langConfig.isList(path)) {
+            list = langConfig.getStringList(path);
+        } else if (jarFallbackConfig != null && jarFallbackConfig.isList(path)) {
+            list = jarFallbackConfig.getStringList(path);
+        } else {
+            return Collections.singletonList(resolveBaseTemplate(path, false));
+        }
+        List<String> result = new ArrayList<>(list.size());
+        for (String line : list) {
+            result.add(line != null ? line.replace("%prefix%", prefix) : "");
+        }
+        return result;
+    }
+
     public List<String> getMessageList(String path) {
         if (path == null) return Collections.singletonList(translateIfEnabled("&cMessage not found: null"));
         List<String> cached = listCache.get(path);
         if (cached != null) {
             return new ArrayList<>(cached);
         }
-        List<String> list = null;
+        List<String> list;
         if (langConfig != null && langConfig.isList(path)) {
             list = langConfig.getStringList(path);
         } else if (jarFallbackConfig != null && jarFallbackConfig.isList(path)) {
@@ -368,6 +556,18 @@ public class LanguageManager {
         return result;
     }
 
+    public List<String> getMessageList(String path, Map<String, ?> placeholders) {
+        return processList(null, path, placeholders, false);
+    }
+
+    public List<String> getMessageList(CommandSender sender, String path) {
+        return processList(sender, path, null, false);
+    }
+
+    public List<String> getMessageList(CommandSender sender, String path, Map<String, ?> placeholders) {
+        return processList(sender, path, placeholders, false);
+    }
+
     public List<String> getColoredMessageList(String path) {
         List<String> list = getMessageList(path);
         if (translateColorsOnGet) {
@@ -376,6 +576,28 @@ public class LanguageManager {
         List<String> out = new ArrayList<>(list.size());
         for (String line : list) {
             out.add(TextUtil.translateColors(line));
+        }
+        return out;
+    }
+
+    public List<String> getColoredMessageList(String path, Map<String, ?> placeholders) {
+        return processList(null, path, placeholders, true);
+    }
+
+    public List<String> getColoredMessageList(CommandSender sender, String path) {
+        return processList(sender, path, null, true);
+    }
+
+    public List<String> getColoredMessageList(CommandSender sender, String path, Map<String, ?> placeholders) {
+        return processList(sender, path, placeholders, true);
+    }
+
+    private List<String> processList(CommandSender sender, String path, Map<String, ?> placeholders, boolean forceColor) {
+        List<String> base = getRawTemplateList(path);
+        List<String> out = new ArrayList<>(base.size());
+        for (String line : base) {
+            String formatted = placeholders != null ? formatNamed(line, placeholders) : line;
+            out.add(finalizeMessage(sender, formatted, forceColor));
         }
         return out;
     }
@@ -412,7 +634,7 @@ public class LanguageManager {
         }
         File langDir = new File(plugin.getDataFolder(), "messages");
         extractIfMissing(langDir, lang);
-        File targetFile = resolveCaseInsensitiveFile(langDir, fileNameFor(lang));
+        File targetFile = FileUtil.resolveCaseInsensitiveFile(langDir, fileNameFor(lang));
 
         if (targetFile.exists()) {
             ConfigUpdater.update(plugin, resourcePathFor(lang), targetFile);
@@ -430,76 +652,113 @@ public class LanguageManager {
 
     /**
      * Overwrites all default language files on disk with fresh copies from the JAR, then reloads.
+     *
+     * @return number of language files updated from the JAR
      */
-    public void forceNew() {
+    public int forceNew() {
         File langDir = new File(plugin.getDataFolder(), "messages");
         if (!langDir.exists()) {
             langDir.mkdirs();
         }
+        Set<String> targets = new LinkedHashSet<>();
         for (String lang : defaultLanguages) {
-            overwriteFromJar(langDir, lang);
+            if (lang != null) {
+                targets.add(lang.toLowerCase(Locale.ROOT).replaceFirst("^messages_", ""));
+            }
         }
-        overwriteFromJar(langDir, currentLanguage);
+        if (currentLanguage != null) {
+            targets.add(currentLanguage);
+        }
+        int updated = 0;
+        for (String lang : targets) {
+            if (overwriteFromJar(langDir, lang)) {
+                updated++;
+            }
+        }
         loadLanguage();
+        return updated;
     }
 
     /**
      * Keeps existing translations on disk and merges any missing keys from JAR defaults, then reloads.
+     *
+     * @return number of language files found/extracted and updated on disk
      */
-    public void forceKeep() {
+    public int forceKeep() {
         File langDir = new File(plugin.getDataFolder(), "messages");
         if (!langDir.exists()) {
             langDir.mkdirs();
         }
+        Set<String> targets = new LinkedHashSet<>();
         for (String lang : defaultLanguages) {
+            if (lang != null) {
+                targets.add(lang.toLowerCase(Locale.ROOT).replaceFirst("^messages_", ""));
+            }
+        }
+        if (currentLanguage != null) {
+            targets.add(currentLanguage);
+        }
+        int updated = 0;
+        for (String lang : targets) {
             extractIfMissing(langDir, lang);
-            File file = resolveCaseInsensitiveFile(langDir, fileNameFor(lang));
+            File file = FileUtil.resolveCaseInsensitiveFile(langDir, fileNameFor(lang));
             if (file.exists()) {
                 ConfigUpdater.update(plugin, resourcePathFor(lang), file);
+                updated++;
             }
         }
         loadLanguage();
+        return updated;
     }
 
     /**
      * Overwrites a single language file on disk with a fresh copy from the JAR and reloads if active.
+     *
+     * @return {@code true} if the language resource was found/written or reloaded the active language
      */
-    public void forceNew(String lang) {
-        if (lang == null || lang.isEmpty()) return;
+    public boolean forceNew(String lang) {
+        if (lang == null || lang.isEmpty()) return false;
         String normalized = lang.toLowerCase(Locale.ROOT).replaceFirst("^messages_", "");
-        if (!isValidLanguageCode(normalized)) return;
+        if (!isValidLanguageCode(normalized)) return false;
 
         File langDir = new File(plugin.getDataFolder(), "messages");
         if (!langDir.exists()) {
             langDir.mkdirs();
         }
-        overwriteFromJar(langDir, normalized);
-        if (normalized.equals(currentLanguage)) {
+        boolean written = overwriteFromJar(langDir, normalized);
+        boolean active = normalized.equals(currentLanguage);
+        if (active) {
             loadLanguage();
         }
+        return written || active;
     }
 
     /**
      * Keeps existing translations for a single language file on disk and merges any missing keys from the JAR,
      * reloading if it is currently active.
+     *
+     * @return {@code true} if the language file exists/was updated on disk or affected the active language
      */
-    public void forceKeep(String lang) {
-        if (lang == null || lang.isEmpty()) return;
+    public boolean forceKeep(String lang) {
+        if (lang == null || lang.isEmpty()) return false;
         String normalized = lang.toLowerCase(Locale.ROOT).replaceFirst("^messages_", "");
-        if (!isValidLanguageCode(normalized)) return;
+        if (!isValidLanguageCode(normalized)) return false;
 
         File langDir = new File(plugin.getDataFolder(), "messages");
         if (!langDir.exists()) {
             langDir.mkdirs();
         }
         extractIfMissing(langDir, normalized);
-        File file = resolveCaseInsensitiveFile(langDir, fileNameFor(normalized));
-        if (file.exists()) {
+        File file = FileUtil.resolveCaseInsensitiveFile(langDir, fileNameFor(normalized));
+        boolean found = file.exists();
+        if (found) {
             ConfigUpdater.update(plugin, resourcePathFor(normalized), file);
         }
-        if (normalized.equals(currentLanguage)) {
+        boolean active = normalized.equals(currentLanguage);
+        if (active) {
             loadLanguage();
         }
+        return found || active;
     }
 
     public String getCurrentLanguage() {

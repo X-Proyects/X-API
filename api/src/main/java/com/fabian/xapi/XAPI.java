@@ -26,7 +26,7 @@ import org.bukkit.plugin.Plugin;
 public final class XAPI {
 
     /** The X-API library version. */
-    public static final String VERSION = "1.4-beta";
+    public static final String VERSION = "1.5";
 
     private static volatile boolean initialized = false;
     private static volatile boolean adventureLoaded = false;
