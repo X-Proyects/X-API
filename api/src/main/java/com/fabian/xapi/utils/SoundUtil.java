@@ -212,6 +212,35 @@ public final class SoundUtil {
         }
     }
 
+    public static void play(Location location, String soundName, float volume, float pitch) {
+        if (location == null || location.getWorld() == null || soundName == null) return;
+        String trimmed = soundName.trim();
+        if (trimmed.isEmpty()) return;
+        Sound sound = resolve(trimmed);
+        if (sound != null) {
+            try {
+                location.getWorld().playSound(location, sound, volume, pitch);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            location.getWorld().playSound(location, trimmed, volume, pitch);
+        } catch (NoSuchMethodError e) {
+            double range = Math.max(16.0, 16.0 * volume);
+            double rangeSq = range * range;
+            for (Player p : location.getWorld().getPlayers()) {
+                try {
+                    if (p.getLocation().distanceSquared(location) <= rangeSq) {
+                        p.playSound(location, trimmed, volume, pitch);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static final class RegistryLookup {
         private static Registry<?> soundRegistry;
         private static Method registryMatchMethod;

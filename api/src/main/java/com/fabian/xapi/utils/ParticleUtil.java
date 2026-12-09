@@ -97,10 +97,28 @@ public final class ParticleUtil {
         }
     }
 
+    public static void spawn(Location location, String particleName, int count,
+                             double offsetX, double offsetY, double offsetZ, double extra) {
+        spawn(location, particleName, count, offsetX, offsetY, offsetZ, extra, null);
+    }
+
+    public static void spawn(Location location, String particleName, int count,
+                             double offsetX, double offsetY, double offsetZ, double extra, Object data) {
+        if (location == null || location.getWorld() == null || particleName == null) return;
+        if (HAS_PARTICLE_API) {
+            ModernSupport.spawn(location, particleName, count, offsetX, offsetY, offsetZ, extra, data);
+        } else {
+            LegacyEffectSupport.spawn(location, particleName, count, offsetX, offsetY, offsetZ, extra);
+        }
+    }
+
     private static final class LegacyEffectSupport {
         private static Method spigotMethod;
         private static Method playEffectMethod;
         private static boolean checked = false;
+        private static Method worldSpigotMethod;
+        private static Method worldPlayEffectMethod;
+        private static boolean worldChecked = false;
 
         private static void ensureMethods(Player player) {
             if (checked) return;
@@ -115,6 +133,22 @@ public final class ParticleUtil {
                 }
             } catch (Throwable ignored) {
                 playEffectMethod = null;
+            }
+        }
+
+        private static void ensureWorldMethods(org.bukkit.World world) {
+            if (worldChecked) return;
+            worldChecked = true;
+            try {
+                worldSpigotMethod = org.bukkit.World.class.getMethod("spigot");
+                Object spigot = worldSpigotMethod.invoke(world);
+                if (spigot != null) {
+                    worldPlayEffectMethod = spigot.getClass().getMethod("playEffect",
+                            Location.class, Effect.class, int.class, int.class,
+                            float.class, float.class, float.class, float.class, int.class, int.class);
+                }
+            } catch (Throwable ignored) {
+                worldPlayEffectMethod = null;
             }
         }
 
@@ -160,6 +194,29 @@ public final class ParticleUtil {
             }
             try {
                 player.playEffect(location, effect, 0);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @SuppressWarnings("deprecation")
+        private static void spawn(Location location, String particleName, int count,
+                                  double offsetX, double offsetY, double offsetZ, double extra) {
+            Effect effect = resolveEffect(particleName);
+            if (effect == null || location.getWorld() == null) return;
+
+            ensureWorldMethods(location.getWorld());
+            if (worldSpigotMethod != null && worldPlayEffectMethod != null) {
+                try {
+                    Object spigot = worldSpigotMethod.invoke(location.getWorld());
+                    worldPlayEffectMethod.invoke(spigot, location, effect, 0, 0,
+                            (float) offsetX, (float) offsetY, (float) offsetZ, (float) extra,
+                            Math.max(1, count), 32);
+                    return;
+                } catch (Throwable ignored) {
+                }
+            }
+            try {
+                location.getWorld().playEffect(location, effect, 0);
             } catch (Throwable ignored) {
             }
         }
@@ -330,6 +387,26 @@ public final class ParticleUtil {
                 Object effectiveData = (data != null && dataType.isInstance(data)) ? data : defaultDataFor(dataType);
                 if (effectiveData != null) {
                     player.spawnParticle(particle, location, count, offsetX, offsetY, offsetZ, extra, effectiveData);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        private static void spawn(Location location, String particleName, int count,
+                                  double offsetX, double offsetY, double offsetZ, double extra, Object data) {
+            if (location.getWorld() == null) return;
+            Particle particle = resolve(particleName);
+            if (particle == null) return;
+
+            try {
+                Class<?> dataType = particle.getDataType();
+                if (dataType == null || dataType == Void.class) {
+                    location.getWorld().spawnParticle(particle, location, count, offsetX, offsetY, offsetZ, extra);
+                    return;
+                }
+                Object effectiveData = (data != null && dataType.isInstance(data)) ? data : defaultDataFor(dataType);
+                if (effectiveData != null) {
+                    location.getWorld().spawnParticle(particle, location, count, offsetX, offsetY, offsetZ, extra, effectiveData);
                 }
             } catch (Throwable ignored) {
             }

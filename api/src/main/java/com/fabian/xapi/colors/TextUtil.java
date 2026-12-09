@@ -325,6 +325,15 @@ public final class TextUtil {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    public static void broadcast(String message) {
+        if (message == null || message.isEmpty()) return;
+        if (ensureAdventure() && AdventureBridge.broadcast(message)) {
+            return;
+        }
+        org.bukkit.Bukkit.broadcastMessage(translateColors(message));
+    }
+
     public static String convertLegacyAndHex(String text) {
         if (text == null || text.isEmpty()) return text;
 
@@ -406,6 +415,7 @@ public final class TextUtil {
         private static final Class<?> AUDIENCE_CLASS = findAudienceClass();
         private static final Method AUDIENCE_SEND_MESSAGE = findAudienceMethod("sendMessage");
         private static final Method AUDIENCE_SEND_ACTION_BAR = findAudienceMethod("sendActionBar");
+        private static final Method BUKKIT_BROADCAST = findBukkitBroadcast();
 
         private static LegacyComponentSerializer buildSerializer() {
             LegacyComponentSerializer.Builder builder = LegacyComponentSerializer.builder().character('\u00a7');
@@ -427,6 +437,14 @@ public final class TextUtil {
             if (AUDIENCE_CLASS == null) return null;
             try {
                 return AUDIENCE_CLASS.getMethod(name, Component.class);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static Method findBukkitBroadcast() {
+            try {
+                return org.bukkit.Bukkit.class.getMethod("broadcast", Component.class);
             } catch (Throwable ignored) {
                 return null;
             }
@@ -496,6 +514,16 @@ public final class TextUtil {
                 }
             }
             sender.sendMessage(toLegacyString(component));
+        }
+
+        private static boolean broadcast(String message) {
+            if (BUKKIT_BROADCAST == null) return false;
+            try {
+                BUKKIT_BROADCAST.invoke(null, component(message));
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
         }
     }
 }

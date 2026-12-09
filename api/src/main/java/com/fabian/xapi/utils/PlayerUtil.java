@@ -114,4 +114,69 @@ public final class PlayerUtil {
     public static void playSound(Player player, String soundName, float volume, float pitch) {
         SoundUtil.play(player, soundName, volume, pitch);
     }
+
+    @SuppressWarnings("deprecation")
+    public static String getDisplayName(Player player) {
+        if (player == null) return "";
+        if (TextUtil.isAdventureAvailable()) {
+            String advName = AdventurePlayerBridge.getDisplayName(player);
+            if (advName != null) {
+                return advName;
+            }
+        }
+        String display = player.getDisplayName();
+        return display != null ? display : player.getName();
+    }
+
+    public static String getPlayerDisplayName(Player player) {
+        return getDisplayName(player);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static void kickPlayer(Player player, String reason) {
+        if (player == null) return;
+        String processed = (reason != null && !reason.isEmpty()) ? TextUtil.applyPapi(player, reason) : "";
+        if (TextUtil.isAdventureAvailable() && AdventurePlayerBridge.kick(player, processed)) {
+            return;
+        }
+        player.kickPlayer(TextUtil.translateColors(processed));
+    }
+
+    private static final class AdventurePlayerBridge {
+        private static final Method PLAYER_KICK_METHOD = findMethod(Player.class, "kick", Component.class);
+        private static final Method PLAYER_DISPLAY_NAME_METHOD = findMethod(Player.class, "displayName");
+
+        private static Method findMethod(Class<?> owner, String name, Class<?>... params) {
+            try {
+                return owner.getMethod(name, params);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        private static boolean kick(Player player, String reason) {
+            if (PLAYER_KICK_METHOD == null) return false;
+            try {
+                Component comp = (reason == null || reason.isEmpty())
+                        ? Component.empty()
+                        : TextUtil.component(reason);
+                PLAYER_KICK_METHOD.invoke(player, comp);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        private static String getDisplayName(Player player) {
+            if (PLAYER_DISPLAY_NAME_METHOD == null) return null;
+            try {
+                Object result = PLAYER_DISPLAY_NAME_METHOD.invoke(player);
+                if (result instanceof Component) {
+                    return TextUtil.toLegacyString((Component) result);
+                }
+            } catch (Throwable ignored) {
+            }
+            return null;
+        }
+    }
 }

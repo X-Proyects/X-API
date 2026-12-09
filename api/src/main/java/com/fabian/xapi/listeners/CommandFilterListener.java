@@ -27,6 +27,10 @@ public class CommandFilterListener implements Listener {
     private final boolean blockAllColonCommands;
     private final String bypassPermission;
     private final Supplier<String> blockedMessageSupplier;
+    private volatile boolean filterMinecraft;
+    private volatile boolean filterBukkit;
+    private volatile boolean filterPluginNamespaces;
+    private volatile boolean blockExecution;
     private Listener tabFilterListener;
 
     public CommandFilterListener(Plugin plugin, String bypassPermission, String blockedMessage) {
@@ -44,6 +48,36 @@ public class CommandFilterListener implements Listener {
 
     public CommandFilterListener(Plugin plugin, Collection<String> namespaces, boolean blockAllColonCommands,
                                  String bypassPermission, Supplier<String> blockedMessageSupplier) {
+        this(plugin, namespaces, blockAllColonCommands,
+                blockAllColonCommands, blockAllColonCommands, blockAllColonCommands,
+                true, bypassPermission, blockedMessageSupplier);
+    }
+
+    public CommandFilterListener(Plugin plugin, Collection<String> namespaces, boolean blockAllColonCommands,
+                                 boolean blockExecution, String bypassPermission, String blockedMessage) {
+        this(plugin, namespaces, blockAllColonCommands, blockExecution, bypassPermission, () -> blockedMessage);
+    }
+
+    public CommandFilterListener(Plugin plugin, Collection<String> namespaces, boolean blockAllColonCommands,
+                                 boolean blockExecution, String bypassPermission,
+                                 Supplier<String> blockedMessageSupplier) {
+        this(plugin, namespaces, blockAllColonCommands,
+                blockAllColonCommands, blockAllColonCommands, blockAllColonCommands,
+                blockExecution, bypassPermission, blockedMessageSupplier);
+    }
+
+    public CommandFilterListener(Plugin plugin, Collection<String> namespaces,
+                                 boolean filterMinecraft, boolean filterBukkit, boolean filterPluginNamespaces,
+                                 boolean blockExecution, String bypassPermission,
+                                 Supplier<String> blockedMessageSupplier) {
+        this(plugin, namespaces, false, filterMinecraft, filterBukkit, filterPluginNamespaces,
+                blockExecution, bypassPermission, blockedMessageSupplier);
+    }
+
+    private CommandFilterListener(Plugin plugin, Collection<String> namespaces, boolean blockAllColonCommands,
+                                  boolean filterMinecraft, boolean filterBukkit, boolean filterPluginNamespaces,
+                                  boolean blockExecution, String bypassPermission,
+                                  Supplier<String> blockedMessageSupplier) {
         this.filteredNamespaces = new HashSet<>();
         if (namespaces != null) {
             for (String ns : namespaces) {
@@ -53,6 +87,10 @@ public class CommandFilterListener implements Listener {
             }
         }
         this.blockAllColonCommands = blockAllColonCommands;
+        this.filterMinecraft = filterMinecraft;
+        this.filterBukkit = filterBukkit;
+        this.filterPluginNamespaces = filterPluginNamespaces;
+        this.blockExecution = blockExecution;
         this.bypassPermission = bypassPermission;
         this.blockedMessageSupplier = blockedMessageSupplier;
 
@@ -68,6 +106,38 @@ public class CommandFilterListener implements Listener {
         }
     }
 
+    public void setBlockExecution(boolean blockExecution) {
+        this.blockExecution = blockExecution;
+    }
+
+    public void setFilterMinecraft(boolean filterMinecraft) {
+        this.filterMinecraft = filterMinecraft;
+    }
+
+    public void setFilterBukkit(boolean filterBukkit) {
+        this.filterBukkit = filterBukkit;
+    }
+
+    public void setFilterPluginNamespaces(boolean filterPluginNamespaces) {
+        this.filterPluginNamespaces = filterPluginNamespaces;
+    }
+
+    public boolean isBlockExecution() {
+        return blockExecution;
+    }
+
+    public boolean isFilterMinecraft() {
+        return filterMinecraft;
+    }
+
+    public boolean isFilterBukkit() {
+        return filterBukkit;
+    }
+
+    public boolean isFilterPluginNamespaces() {
+        return filterPluginNamespaces;
+    }
+
     public void unregister() {
         HandlerList.unregisterAll(this);
         if (tabFilterListener != null) {
@@ -78,6 +148,7 @@ public class CommandFilterListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
+        if (!blockExecution) return;
         Player player = event.getPlayer();
         if (player == null || hasBypass(player)) return;
 
@@ -107,9 +178,20 @@ public class CommandFilterListener implements Listener {
         if (commandLabel == null) return false;
         int colon = commandLabel.indexOf(':');
         if (colon == -1) return false;
-        if (blockAllColonCommands) return true;
         String namespace = commandLabel.substring(0, colon).toLowerCase(Locale.ROOT);
-        return filteredNamespaces.contains(namespace);
+        if (filteredNamespaces.contains(namespace)) {
+            return true;
+        }
+        if (blockAllColonCommands) {
+            return true;
+        }
+        if ("minecraft".equals(namespace)) {
+            return filterMinecraft;
+        }
+        if ("bukkit".equals(namespace)) {
+            return filterBukkit;
+        }
+        return filterPluginNamespaces;
     }
 
     private static final class CommandSend113Listener implements Listener {

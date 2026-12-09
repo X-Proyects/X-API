@@ -1,6 +1,7 @@
 package com.fabian.xapi.menu;
 
-import org.bukkit.Material;
+import com.fabian.xapi.utils.InventoryUtil;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryAction;
@@ -12,8 +13,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
-
-import java.lang.reflect.Method;
 
 /**
  * Shared Bukkit listener for {@link Menu} instances.
@@ -28,8 +27,6 @@ import java.lang.reflect.Method;
 public class MenuListener implements Listener {
 
     private static volatile Plugin registeredHost;
-    private static volatile Method getViewMethod;
-    private static volatile Method getTopInventoryMethod;
 
     public static synchronized void register(Plugin plugin) {
         if (plugin == null || !plugin.isEnabled()) return;
@@ -40,24 +37,28 @@ public class MenuListener implements Listener {
         registeredHost = plugin;
     }
 
-    private static Inventory getTopInventory(InventoryEvent event) {
-        try {
-            if (getViewMethod == null) {
-                getViewMethod = InventoryEvent.class.getMethod("getView");
-            }
-            Object view = getViewMethod.invoke(event);
-            if (view == null) {
-                return event.getInventory();
-            }
-            if (getTopInventoryMethod == null) {
-                Class<?> viewClass = Class.forName("org.bukkit.inventory.InventoryView");
-                getTopInventoryMethod = viewClass.getMethod("getTopInventory");
-            }
-            Object top = getTopInventoryMethod.invoke(view);
-            return top instanceof Inventory ? (Inventory) top : event.getInventory();
-        } catch (Throwable ignored) {
-            return event.getInventory();
-        }
+    public static Inventory getTopInventory(InventoryEvent event) {
+        return InventoryUtil.getTopInventory(event);
+    }
+
+    public static Inventory getOpenTopInventory(Player player) {
+        return InventoryUtil.getOpenTopInventory(player);
+    }
+
+    public static ItemStack getViewCursor(InventoryEvent event) {
+        return InventoryUtil.getViewCursor(event);
+    }
+
+    public static ItemStack getViewCursor(Player player) {
+        return InventoryUtil.getViewCursor(player);
+    }
+
+    public static void setViewCursor(InventoryEvent event, ItemStack item) {
+        InventoryUtil.setViewCursor(event, item);
+    }
+
+    public static void setViewCursor(Player player, ItemStack item) {
+        InventoryUtil.setViewCursor(player, item);
     }
 
     @EventHandler
@@ -82,7 +83,7 @@ public class MenuListener implements Listener {
             event.setCancelled(true);
         } else if (event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
             ItemStack cursor = event.getCursor();
-            if (!isAirOrEmpty(cursor)) {
+            if (!InventoryUtil.isAir(cursor)) {
                 for (int i = 0; i < topSize; i++) {
                     if (menu.isProtectedSlot(i)) {
                         ItemStack slotItem = top.getItem(i);
@@ -115,14 +116,8 @@ public class MenuListener implements Listener {
         }
     }
 
-    private static boolean isAirOrEmpty(ItemStack item) {
-        if (item == null) return true;
-        Material type = item.getType();
-        return type == Material.AIR || "CAVE_AIR".equals(type.name()) || "VOID_AIR".equals(type.name());
-    }
-
     private static boolean wouldShiftClickTouchProtectedSlot(Menu menu, Inventory top, ItemStack moving) {
-        if (isAirOrEmpty(moving)) return false;
+        if (InventoryUtil.isAir(moving)) return false;
         int topSize = top.getSize();
         int remaining = moving.getAmount();
 
@@ -140,10 +135,10 @@ public class MenuListener implements Listener {
             }
         }
 
-        // Pass 2: place remainder into first empty slot
+        // Pass 2: vanilla places remainder into the very first empty slot; cancel if that slot is protected
         if (remaining > 0) {
             for (int i = 0; i < topSize; i++) {
-                if (isAirOrEmpty(top.getItem(i))) {
+                if (InventoryUtil.isAir(top.getItem(i))) {
                     return menu.isProtectedSlot(i);
                 }
             }

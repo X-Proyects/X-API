@@ -1,9 +1,11 @@
 package com.fabian.xapi.menu;
 
-import com.fabian.xapi.colors.TextUtil;
 import com.fabian.xapi.scheduler.SchedulerUtil;
+import com.fabian.xapi.utils.InventoryUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -14,7 +16,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 
-import java.util.ArrayList;
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 
@@ -93,25 +95,83 @@ public abstract class Menu implements InventoryHolder {
 
     private void buildAndOpenInventory(Player player) {
         int size = normalizeSize(getSize());
-        String title = TextUtil.translateColors(getTitle() != null ? getTitle() : "");
-        try {
-            this.inventory = Bukkit.createInventory(this, size, title);
-        } catch (IllegalArgumentException e) {
-            // Spigot/Bukkit 1.8.8 enforces a 32-character limit on chest titles
-            String safeTitle = title.length() > 32 ? title.substring(0, 32) : title;
-            if (safeTitle.endsWith("\u00a7") && safeTitle.length() > 1) {
-                safeTitle = safeTitle.substring(0, safeTitle.length() - 1);
-            }
-            this.inventory = Bukkit.createInventory(this, size, safeTitle);
-        }
+        String title = getTitle() != null ? getTitle() : "";
+        this.inventory = InventoryUtil.createInventory(this, size, title);
         setMenuItems();
         player.openInventory(this.inventory);
     }
 
+    private static volatile Method isOwnedByRegionMethod;
+    private static volatile boolean isOwnedChecked = false;
+
     public void refresh() {
+        if (inventory == null) return;
+        Player target = this.viewer;
+        if (target == null) {
+            try {
+                if (!inventory.getViewers().isEmpty()) {
+                    HumanEntity first = inventory.getViewers().get(0);
+                    if (first instanceof Player) {
+                        target = (Player) first;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (plugin != null) {
+            if (SchedulerUtil.isFolia()) {
+                if (target != null) {
+                    if (isOwnedByCurrentRegion(target)) {
+                        doRefresh();
+                    } else {
+                        Player finalTarget = target;
+                        SchedulerUtil.runEntity(plugin, finalTarget, () -> {
+                            if (finalTarget.isOnline()) {
+                                doRefresh();
+                            }
+                        });
+                    }
+                } else {
+                    SchedulerUtil.runTask(plugin, this::doRefresh);
+                }
+                return;
+            }
+            if (!Bukkit.isPrimaryThread()) {
+                SchedulerUtil.runTask(plugin, this::doRefresh);
+                return;
+            }
+        }
+        doRefresh();
+    }
+
+    private void doRefresh() {
         if (inventory == null) return;
         inventory.clear();
         setMenuItems();
+    }
+
+    private static boolean isOwnedByCurrentRegion(Entity entity) {
+        if (!isOwnedChecked) {
+            synchronized (Menu.class) {
+                if (!isOwnedChecked) {
+                    try {
+                        isOwnedByRegionMethod = Bukkit.class.getMethod("isOwnedByCurrentRegion", Entity.class);
+                    } catch (Throwable ignored) {
+                        isOwnedByRegionMethod = null;
+                    } finally {
+                        isOwnedChecked = true;
+                    }
+                }
+            }
+        }
+        if (isOwnedByRegionMethod != null) {
+            try {
+                Object res = isOwnedByRegionMethod.invoke(null, entity);
+                return res instanceof Boolean && (Boolean) res;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     @Override
@@ -166,14 +226,10 @@ public abstract class Menu implements InventoryHolder {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             if (name != null) {
-                meta.setDisplayName(TextUtil.translateColors(name));
+                InventoryUtil.setDisplayName(meta, name);
             }
             if (lore != null && !lore.isEmpty()) {
-                List<String> coloredLore = new ArrayList<>(lore.size());
-                for (String line : lore) {
-                    coloredLore.add(TextUtil.translateColors(line));
-                }
-                meta.setLore(coloredLore);
+                InventoryUtil.setLore(meta, lore);
             }
             item.setItemMeta(meta);
         }
