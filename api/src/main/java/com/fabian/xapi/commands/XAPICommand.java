@@ -20,7 +20,7 @@ import java.util.List;
  */
 public class XAPICommand implements CommandExecutor, TabCompleter {
 
-    private static final String PREFIX = "&8[&bX-API&8] ";
+    private static final String DEFAULT_PREFIX = "&8[&bX-API&8] ";
     private static final List<String> SUBCOMMANDS = Arrays.asList("help", "reload", "update");
 
     private final XAPIPlugin plugin;
@@ -29,9 +29,13 @@ public class XAPICommand implements CommandExecutor, TabCompleter {
         this.plugin = plugin;
     }
 
+    private String getPrefix() {
+        return plugin != null ? plugin.getPrefix() : DEFAULT_PREFIX;
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!PermissionUtil.check(sender, "xapi.admin", PREFIX + "&cYou do not have permission to use this command.")) {
+        if (!PermissionUtil.check(sender, "xapi.admin", getPrefix() + "&cYou do not have permission to use this command.")) {
             return true;
         }
 
@@ -75,17 +79,17 @@ public class XAPICommand implements CommandExecutor, TabCompleter {
         DebugLogger.Context dbg = DebugLogger.forPlugin(plugin, "X-API");
         dbg.setDebug(plugin.getConfig().getBoolean("debug", false));
         dbg.debug("XAPICommand", "Configuration reloaded by " + sender.getName());
-        CommandUtil.send(sender, PREFIX + "&aConfiguration reloaded successfully!");
+        CommandUtil.send(sender, getPrefix() + "&aConfiguration reloaded successfully!");
     }
 
     private void handleUpdate(CommandSender sender) {
         UpdateChecker checker = plugin.getUpdateChecker();
         if (checker == null) {
-            CommandUtil.send(sender, PREFIX + "&eCurrent version: &a" + plugin.getDescription().getVersion()
+            CommandUtil.send(sender, getPrefix() + "&eCurrent version: &a" + plugin.getDescription().getVersion()
                     + " &7(SpigotMC resource ID not configured yet).");
             return;
         }
-        CommandUtil.send(sender, PREFIX + "&7Checking for updates...");
+        CommandUtil.send(sender, getPrefix() + "&7Checking for updates...");
         checker.checkForUpdates(sender);
     }
 

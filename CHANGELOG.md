@@ -1,10 +1,14 @@
 # Modrinth Changelog
 
 ```markdown
-🚀 X-API v1.5.1 - Changelog
+🚀 X-API v1.6 - Changelog
+
+## ✨ Improvements
+- **Configurable `prefix` & Auto-Updated Config (`config.yml`, `XAPIPlugin`, `XAPICommand`)**: Added `prefix: "&8[&bX-API&8] "` to `config.yml`, merged missing config keys cleanly on startup via `ConfigUpdater`, and updated `/xapi` (`XAPICommand`), join update notifications, and `UpdateChecker` to read the configured `prefix` dynamically.
+- **Thread-Safe `UpdateChecker` & Adventure Support**: Moved config/message resolution onto the recipient's main/entity thread (`SchedulerUtil`), added `plugin.isEnabled()` guards before opening the HTTP check, and routed delivery through `TextUtil.sendMessage(...)` to preserve MiniMessage tags on Paper.
 
 ## 🐛 Bug Fixes (from v1.5)
-- **`ItemBuilder`**: Fixed `durability(short)` losing damage values on MC 1.13+ by syncing `ItemMeta` before/after `setDurability`; restricted `hideAttributes()` to `ItemFlag.HIDE_ATTRIBUTES` (added `hideAllFlags()` for hiding all flags); and made `glow(false)` revert the fallback glow enchantment and `HIDE_ENCHANTS` flag on `< 1.20.5`.
+- **`ItemBuilder`**: Fixed `durability(short)` losing damage values on MC 1.13+ by syncing `ItemMeta` before/after `setDurability`; restricted `hideAttributes()` to `ItemFlag.HIDE_ATTRIBUTES` (added `hideAllFlags()` for hiding all flags); renamed static `skullOwner(String[, boolean])` to `playerSkull(...)`; and made `glow(false)` revert the fallback glow enchantment and `HIDE_ENCHANTS` flag on `< 1.20.5`.
 - **`PaginatedMenu` & `Menu`**: Fixed 1-row (9-slot) layout overlap so slots `1..7` hold content while `0` / `8` host previous/next buttons; eliminated duplicate `getEntries()` invocation on `nextPage()` / `setPage(int)`; passed 1-based `currentPage` to `createPreviousButton` / `createNextButton`; and suppressed spurious `handleClose()` callbacks when `reopenOnPageChange()` reopens the inventory.
 - **`FileUtil`**: Guarded `resolveCaseInsensitiveFile(dir, expectedFileName)` against `dir == null` (returning `null` instead of resolving against the server working directory).
 - **`InventoryUtil`**: Normalized `createItem(materialSpec, ...)` to uppercase before stripping leading `MINECRAFT:` prefixes so mixed-case namespaces like `Minecraft:` are stripped cleanly.
@@ -31,11 +35,17 @@
 # SpigotMC Changelog (BBCode)
 
 ```bbcode
-[SIZE=6][B][COLOR=#00AAFF]🚀 X-API v1.5.1 - Changelog[/COLOR][/B][/SIZE]
+[SIZE=6][B][COLOR=#00AAFF]🚀 X-API v1.6 - Changelog[/COLOR][/B][/SIZE]
+
+[SIZE=5][B][COLOR=#FFAA00]✨ Improvements[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]Configurable [ICODE]prefix[/ICODE] & Auto-Updated Config ([ICODE]config.yml[/ICODE], [ICODE]XAPIPlugin[/ICODE], [ICODE]XAPICommand[/ICODE]):[/B] Added [ICODE]prefix: "&8[&bX-API&8] "[/ICODE] to [ICODE]config.yml[/ICODE], merged missing keys on startup via [ICODE]ConfigUpdater[/ICODE], and updated [ICODE]/xapi[/ICODE], join update notices, and [ICODE]UpdateChecker[/ICODE] to use the configured prefix.
+[*][B]Thread-Safe [ICODE]UpdateChecker[/ICODE] & Adventure Support:[/B] Moved config/message resolution onto the recipient's main/entity thread, guarded [ICODE]checkForUpdates[/ICODE] with [ICODE]plugin.isEnabled()[/ICODE], and routed output through [ICODE]TextUtil.sendMessage(...)[/ICODE] so MiniMessage tags render cleanly on Paper.
+[/LIST]
 
 [SIZE=5][B][COLOR=#FF5555]🐛 Bug Fixes (from v1.5)[/COLOR][/B][/SIZE]
 [LIST]
-[*][B]ItemBuilder:[/B] Fixed [ICODE]durability(short)[/ICODE] losing damage values on MC 1.13+ by syncing [ICODE]ItemMeta[/ICODE] before/after [ICODE]setDurability[/ICODE]; restricted [ICODE]hideAttributes()[/ICODE] to [ICODE]ItemFlag.HIDE_ATTRIBUTES[/ICODE] (added [ICODE]hideAllFlags()[/ICODE] for all flags); and made [ICODE]glow(false)[/ICODE] revert the fallback glow enchantment and [ICODE]HIDE_ENCHANTS[/ICODE] flag on [ICODE]< 1.20.5[/ICODE].
+[*][B]ItemBuilder:[/B] Fixed [ICODE]durability(short)[/ICODE] losing damage values on MC 1.13+ by syncing [ICODE]ItemMeta[/ICODE] before/after [ICODE]setDurability[/ICODE]; restricted [ICODE]hideAttributes()[/ICODE] to [ICODE]ItemFlag.HIDE_ATTRIBUTES[/ICODE] (added [ICODE]hideAllFlags()[/ICODE] for all flags); renamed static [ICODE]skullOwner(String[, boolean])[/ICODE] to [ICODE]playerSkull(...)[/ICODE]; and made [ICODE]glow(false)[/ICODE] revert the fallback glow enchantment and [ICODE]HIDE_ENCHANTS[/ICODE] flag on [ICODE]< 1.20.5[/ICODE].
 [*][B]PaginatedMenu & Menu:[/B] Fixed 1-row (9-slot) layout overlap so slots [ICODE]1..7[/ICODE] hold content while [ICODE]0[/ICODE] / [ICODE]8[/ICODE] host previous/next buttons; eliminated duplicate [ICODE]getEntries()[/ICODE] calls on [ICODE]nextPage()[/ICODE] / [ICODE]setPage(int)[/ICODE]; passed 1-based [ICODE]currentPage[/ICODE] to [ICODE]createPreviousButton[/ICODE] / [ICODE]createNextButton[/ICODE]; and suppressed spurious [ICODE]handleClose()[/ICODE] callbacks when [ICODE]reopenOnPageChange()[/ICODE] reopens the inventory.
 [*][B]FileUtil:[/B] Guarded [ICODE]resolveCaseInsensitiveFile(dir, expectedFileName)[/ICODE] against [ICODE]dir == null[/ICODE] instead of resolving against the server working directory.
 [*][B]InventoryUtil:[/B] Normalized [ICODE]createItem(materialSpec, ...)[/ICODE] to uppercase before stripping leading [ICODE]MINECRAFT:[/ICODE] prefixes so mixed-case prefixes like [ICODE]Minecraft:[/ICODE] are stripped cleanly.

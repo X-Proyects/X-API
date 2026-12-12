@@ -6,7 +6,7 @@
 
     <groupId>com.fabian.xapi</groupId>
     <artifactId>X-API-Parent</artifactId>
-    <version>1.5</version>
+    <version>1.6</version>
     <packaging>pom</packaging>
 
     <name>X-API</name>

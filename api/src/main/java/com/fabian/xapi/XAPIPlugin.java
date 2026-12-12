@@ -2,6 +2,7 @@ package com.fabian.xapi;
 
 import com.fabian.xapi.colors.TextUtil;
 import com.fabian.xapi.commands.XAPICommand;
+import com.fabian.xapi.config.ConfigUpdater;
 import com.fabian.xapi.menu.MenuListener;
 import com.fabian.xapi.metrics.Metrics;
 import com.fabian.xapi.scheduler.SchedulerUtil;
@@ -15,6 +16,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
 
 /**
  * X-API Plugin entry point.
@@ -51,6 +54,8 @@ public final class XAPIPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        ConfigUpdater.update(this, "config.yml", new File(getDataFolder(), "config.yml"));
+        reloadConfig();
         this.debugLogger = DebugLogger.forPlugin(this, "X-API");
         this.debugLogger.setDebug(getConfig().getBoolean("debug", false));
 
@@ -90,10 +95,11 @@ public final class XAPIPlugin extends JavaPlugin {
                     debugLogger.debug("UpdateListener", "Notifying admin " + player.getName() + " about update");
                     String current = getDescription().getVersion();
                     String latest = updateChecker.getLatestVersion();
+                    String prefix = getPrefix();
                     TextUtil.sendMessage(player,
-                            "&8[&bX-API&8] &eA new version is available: &a" + latest + " &e(current: &c" + current + "&e)");
+                            prefix + "&eA new version is available: &a" + latest + " &e(current: &c" + current + "&e)");
                     TextUtil.sendMessage(player,
-                            "&8[&bX-API&8] &7Download it at: &f" + updateChecker.getDownloadUrl());
+                            prefix + "&7Download it at: &f" + updateChecker.getDownloadUrl());
                 }
             }
         }, this);
@@ -129,5 +135,15 @@ public final class XAPIPlugin extends JavaPlugin {
 
     public DebugLogger.Context getDebugLogger() {
         return debugLogger;
+    }
+
+    public String getPrefix() {
+        String configured = getConfig().getString("prefix");
+        if (configured == null || configured.isEmpty()) {
+            return "&8[&bX-API&8] ";
+        }
+        return Character.isWhitespace(configured.charAt(configured.length() - 1))
+                ? configured
+                : configured + " ";
     }
 }

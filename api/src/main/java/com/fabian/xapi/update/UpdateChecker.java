@@ -48,7 +48,13 @@ public class UpdateChecker {
 
     @SuppressWarnings("deprecation")
     public void checkForUpdates(CommandSender sender) {
+        if (plugin == null || !plugin.isEnabled()) {
+            return;
+        }
         SchedulerUtil.runTaskAsynchronously(plugin, () -> {
+            if (!plugin.isEnabled()) {
+                return;
+            }
             HttpURLConnection connection = null;
             BufferedReader reader = null;
             try {
@@ -95,35 +101,38 @@ public class UpdateChecker {
     }
 
     /**
-     * Sends a resolved message to the given sender (or console if null).
+     * Resolves and sends a localized update message on the recipient's appropriate thread.
      */
     private void notify(CommandSender sender, String key, String... replacements) {
         if (plugin == null || !plugin.isEnabled()) return;
-
-        String message = resolve(key, replacements);
-        if (message == null || message.isEmpty()) return;
 
         if (sender instanceof Player) {
             Player player = (Player) sender;
             SchedulerUtil.runEntity(plugin, player, () -> {
                 if (plugin.isEnabled() && player.isOnline()) {
-                    player.sendMessage(message);
+                    String message = resolveRaw(key, replacements);
+                    if (message != null && !message.isEmpty()) {
+                        TextUtil.sendMessage(player, message);
+                    }
                 }
             });
         } else {
             CommandSender target = sender != null ? sender : Bukkit.getConsoleSender();
             SchedulerUtil.runTask(plugin, () -> {
                 if (plugin.isEnabled()) {
-                    target.sendMessage(message);
+                    String message = resolveRaw(key, replacements);
+                    if (message != null && !message.isEmpty()) {
+                        TextUtil.sendMessage(target, message);
+                    }
                 }
             });
         }
     }
 
     /**
-     * Resolves a message key with placeholder substitution.
+     * Resolves a raw message key (preserving MiniMessage tags and legacy codes) with placeholder substitution.
      */
-    private String resolve(String key, String... replacements) {
+    private String resolveRaw(String key, String... replacements) {
         String message;
         try {
             message = messageResolver != null ? messageResolver.apply(key) : null;
@@ -136,19 +145,19 @@ public class UpdateChecker {
             switch (key) {
                 case "update-available":
                     String latest = findReplacement(replacements, "%latest%", safe(replacements, 1));
-                    return TextUtil.translateColors(prefix + "&eA new version is available! &7(&a" + latest + "&7)");
+                    return prefix + "&eA new version is available! &7(&a" + latest + "&7)";
                 case "update-download":
-                    return TextUtil.translateColors(prefix + "&eDownload: &b" + getDownloadUrl());
+                    return prefix + "&eDownload: &b" + getDownloadUrl();
                 case "update-current":
-                    return TextUtil.translateColors(prefix + "&aYou are running the latest version.");
+                    return prefix + "&aYou are running the latest version.";
                 default:
-                    return TextUtil.translateColors(prefix + "&cUpdate check failed.");
+                    return prefix + "&cUpdate check failed.";
             }
         }
         for (int i = 0; i + 1 < replacements.length; i += 2) {
             message = message.replace(replacements[i], replacements[i + 1]);
         }
-        return TextUtil.translateColors(message);
+        return message;
     }
 
     private String getConfigPrefix() {
