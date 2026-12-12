@@ -131,23 +131,41 @@ public class UpdateChecker {
             message = null;
         }
         if (message == null || message.isEmpty()) {
+            String prefix = getConfigPrefix();
             // Canonical English fallback so the checker never goes silent
             switch (key) {
                 case "update-available":
                     String latest = findReplacement(replacements, "%latest%", safe(replacements, 1));
-                    return TextUtil.translateColors("&eA new version is available! &7(&a" + latest + "&7)");
+                    return TextUtil.translateColors(prefix + "&eA new version is available! &7(&a" + latest + "&7)");
                 case "update-download":
-                    return TextUtil.translateColors("&eDownload: &b" + getDownloadUrl());
+                    return TextUtil.translateColors(prefix + "&eDownload: &b" + getDownloadUrl());
                 case "update-current":
-                    return TextUtil.translateColors("&aYou are running the latest version.");
+                    return TextUtil.translateColors(prefix + "&aYou are running the latest version.");
                 default:
-                    return TextUtil.translateColors("&cUpdate check failed.");
+                    return TextUtil.translateColors(prefix + "&cUpdate check failed.");
             }
         }
         for (int i = 0; i + 1 < replacements.length; i += 2) {
             message = message.replace(replacements[i], replacements[i + 1]);
         }
         return TextUtil.translateColors(message);
+    }
+
+    private String getConfigPrefix() {
+        if (plugin != null) {
+            try {
+                String prefix = plugin.getConfig().getString("prefix");
+                if (prefix == null || prefix.isEmpty()) {
+                    prefix = plugin.getConfig().getString("settings.prefix");
+                }
+                if (prefix != null && !prefix.isEmpty()) {
+                    return Character.isWhitespace(prefix.charAt(prefix.length() - 1)) ? prefix : prefix + " ";
+                }
+            } catch (Throwable ignored) {
+            }
+            return "&8[&b" + plugin.getName() + "&8] ";
+        }
+        return "";
     }
 
     private static String findReplacement(String[] replacements, String placeholder, String fallback) {

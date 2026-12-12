@@ -25,6 +25,8 @@ public class ItemBuilder {
 
     private final ItemStack item;
     private ItemMeta meta;
+    private Enchantment fallbackGlowEnchantment;
+    private boolean addedHideEnchantsForGlow = false;
 
     public ItemBuilder(Material material) {
         this(new ItemStack(material != null ? material : Material.STONE, 1));
@@ -71,11 +73,19 @@ public class ItemBuilder {
         return new ItemBuilder(InventoryUtil.createPlayerHead(owner, useCache));
     }
 
-    public static ItemBuilder skullOwner(String playerName) {
-        return skullOwner(playerName, true);
+    public static ItemBuilder playerSkull(OfflinePlayer owner) {
+        return playerSkull(owner, true);
     }
 
-    public static ItemBuilder skullOwner(String playerName, boolean useCache) {
+    public static ItemBuilder playerSkull(OfflinePlayer owner, boolean useCache) {
+        return new ItemBuilder(InventoryUtil.createPlayerHead(owner, useCache));
+    }
+
+    public static ItemBuilder playerSkull(String playerName) {
+        return playerSkull(playerName, true);
+    }
+
+    public static ItemBuilder playerSkull(String playerName, boolean useCache) {
         return new ItemBuilder(InventoryUtil.createPlayerHead(playerName, useCache));
     }
 
@@ -86,7 +96,11 @@ public class ItemBuilder {
 
     @SuppressWarnings("deprecation")
     public ItemBuilder durability(short durability) {
+        if (meta != null) {
+            item.setItemMeta(meta);
+        }
         item.setDurability(durability);
+        this.meta = item.getItemMeta();
         return this;
     }
 
@@ -138,6 +152,16 @@ public class ItemBuilder {
     public ItemBuilder hideAttributes() {
         if (meta != null) {
             try {
+                meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+            } catch (Throwable ignored) {
+            }
+        }
+        return this;
+    }
+
+    public ItemBuilder hideAllFlags() {
+        if (meta != null) {
+            try {
                 meta.addItemFlags(ItemFlag.values());
             } catch (Throwable ignored) {
             }
@@ -175,8 +199,26 @@ public class ItemBuilder {
         if (enabled) {
             Enchantment fallback = findGlowEnchantment();
             if (fallback != null) {
-                meta.addEnchant(fallback, 1, true);
-                flags(ItemFlag.HIDE_ENCHANTS);
+                if (!meta.hasEnchant(fallback)) {
+                    meta.addEnchant(fallback, 1, true);
+                    this.fallbackGlowEnchantment = fallback;
+                }
+                if (!meta.hasItemFlag(ItemFlag.HIDE_ENCHANTS)) {
+                    flags(ItemFlag.HIDE_ENCHANTS);
+                    this.addedHideEnchantsForGlow = true;
+                }
+            }
+        } else {
+            if (this.fallbackGlowEnchantment != null) {
+                meta.removeEnchant(this.fallbackGlowEnchantment);
+                this.fallbackGlowEnchantment = null;
+            }
+            if (this.addedHideEnchantsForGlow) {
+                try {
+                    meta.removeItemFlags(ItemFlag.HIDE_ENCHANTS);
+                } catch (Throwable ignored) {
+                }
+                this.addedHideEnchantsForGlow = false;
             }
         }
         return this;

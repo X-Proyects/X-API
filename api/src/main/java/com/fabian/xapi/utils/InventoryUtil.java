@@ -361,11 +361,12 @@ public final class InventoryUtil {
         int safeAmount = Math.max(1, amount);
         if (materialSpec != null && !materialSpec.trim().isEmpty()) {
             String normalized = materialSpec.trim()
-                    .replace("minecraft:", "")
-                    .replace("MINECRAFT:", "")
                     .toUpperCase(Locale.ROOT)
                     .replace('-', '_')
                     .replace(' ', '_');
+            if (normalized.startsWith("MINECRAFT:")) {
+                normalized = normalized.substring("MINECRAFT:".length());
+            }
 
             Short explicitData = null;
             Matcher m = LEGACY_SPEC_PATTERN.matcher(normalized);

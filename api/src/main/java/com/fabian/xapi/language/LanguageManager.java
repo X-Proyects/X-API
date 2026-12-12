@@ -254,6 +254,22 @@ public class LanguageManager {
         return (forceColor || translateColorsOnGet) ? TextUtil.translateColors(resolved) : resolved;
     }
 
+    private String finalizeWithArgs(CommandSender sender, String template, Object[] args, boolean forceColor) {
+        if (sender instanceof Player) {
+            template = TextUtil.applyPapi((Player) sender, template);
+        }
+        String formatted = formatArgs(template, args);
+        return (forceColor || translateColorsOnGet) ? TextUtil.translateColors(formatted) : formatted;
+    }
+
+    private String finalizeWithNamed(CommandSender sender, String template, Map<String, ?> placeholders, boolean forceColor) {
+        if (sender instanceof Player) {
+            template = TextUtil.applyPapi((Player) sender, template);
+        }
+        String formatted = formatNamed(template, placeholders);
+        return (forceColor || translateColorsOnGet) ? TextUtil.translateColors(formatted) : formatted;
+    }
+
     public String getMessage(String path) {
         if (path == null) return translateIfEnabled("&cMessage not found: null");
         String cached = messageCache.get(path);
@@ -287,11 +303,11 @@ public class LanguageManager {
     }
 
     public String getMessage(CommandSender sender, String path, Object... args) {
-        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(path, false), args), false);
+        return finalizeWithArgs(sender, resolveBaseTemplate(path, false), args, false);
     }
 
     public String getMessage(CommandSender sender, String path, Map<String, ?> placeholders) {
-        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(path, false), placeholders), false);
+        return finalizeWithNamed(sender, resolveBaseTemplate(path, false), placeholders, false);
     }
 
     public String getMessageNamed(CommandSender sender, String path, Object... keyValues) {
@@ -320,11 +336,11 @@ public class LanguageManager {
     }
 
     public String getColoredMessage(CommandSender sender, String path, Object... args) {
-        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(path, false), args), true);
+        return finalizeWithArgs(sender, resolveBaseTemplate(path, false), args, true);
     }
 
     public String getColoredMessage(CommandSender sender, String path, Map<String, ?> placeholders) {
-        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(path, false), placeholders), true);
+        return finalizeWithNamed(sender, resolveBaseTemplate(path, false), placeholders, true);
     }
 
     public String getColoredMessageNamed(CommandSender sender, String path, Object... keyValues) {
@@ -372,11 +388,11 @@ public class LanguageManager {
     }
 
     public String getMessageWithPrefix(CommandSender sender, String key, Object... args) {
-        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(key, true), args), false);
+        return finalizeWithArgs(sender, resolveBaseTemplate(key, true), args, false);
     }
 
     public String getMessageWithPrefix(CommandSender sender, String key, Map<String, ?> placeholders) {
-        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(key, true), placeholders), false);
+        return finalizeWithNamed(sender, resolveBaseTemplate(key, true), placeholders, false);
     }
 
     public String getMessageWithPrefixNamed(CommandSender sender, String key, Object... keyValues) {
@@ -484,11 +500,11 @@ public class LanguageManager {
     }
 
     public String getColoredMessageWithPrefix(CommandSender sender, String key, Object... args) {
-        return finalizeMessage(sender, formatArgs(resolveBaseTemplate(key, true), args), true);
+        return finalizeWithArgs(sender, resolveBaseTemplate(key, true), args, true);
     }
 
     public String getColoredMessageWithPrefix(CommandSender sender, String key, Map<String, ?> placeholders) {
-        return finalizeMessage(sender, formatNamed(resolveBaseTemplate(key, true), placeholders), true);
+        return finalizeWithNamed(sender, resolveBaseTemplate(key, true), placeholders, true);
     }
 
     public String getColoredMessageWithPrefixNamed(CommandSender sender, String key, Object... keyValues) {
@@ -550,7 +566,8 @@ public class LanguageManager {
         }
         List<String> result = new ArrayList<>(list.size());
         for (String line : list) {
-            result.add(translateIfEnabled(line.replace("%prefix%", prefix)));
+            String safeLine = line != null ? line : "";
+            result.add(translateIfEnabled(safeLine.replace("%prefix%", prefix)));
         }
         listCache.put(path, Collections.unmodifiableList(new ArrayList<>(result)));
         return result;
@@ -596,8 +613,7 @@ public class LanguageManager {
         List<String> base = getRawTemplateList(path);
         List<String> out = new ArrayList<>(base.size());
         for (String line : base) {
-            String formatted = placeholders != null ? formatNamed(line, placeholders) : line;
-            out.add(finalizeMessage(sender, formatted, forceColor));
+            out.add(finalizeWithNamed(sender, line, placeholders, forceColor));
         }
         return out;
     }

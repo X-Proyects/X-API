@@ -1,4 +1,5 @@
 # X-API Configuration
+prefix: "&8[&bX-API&8] "
 debug: false
 metrics: true
 

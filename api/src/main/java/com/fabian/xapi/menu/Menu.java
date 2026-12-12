@@ -30,6 +30,7 @@ public abstract class Menu implements InventoryHolder {
     protected final Plugin plugin;
     protected final Player viewer;
     protected Inventory inventory;
+    private volatile boolean suppressNextClose = false;
 
     public Menu(Plugin plugin) {
         this(plugin, null);
@@ -98,7 +99,23 @@ public abstract class Menu implements InventoryHolder {
         String title = getTitle() != null ? getTitle() : "";
         this.inventory = InventoryUtil.createInventory(this, size, title);
         setMenuItems();
-        player.openInventory(this.inventory);
+        try {
+            player.openInventory(this.inventory);
+        } finally {
+            this.suppressNextClose = false;
+        }
+    }
+
+    protected void setSuppressNextClose(boolean suppress) {
+        this.suppressNextClose = suppress;
+    }
+
+    boolean consumeSuppressClose() {
+        if (this.suppressNextClose) {
+            this.suppressNextClose = false;
+            return true;
+        }
+        return false;
     }
 
     private static volatile Method isOwnedByRegionMethod;

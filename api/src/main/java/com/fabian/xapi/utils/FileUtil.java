@@ -86,9 +86,13 @@ public final class FileUtil {
      *
      * @param dir              parent directory
      * @param expectedFileName expected file name inside {@code dir}
-     * @return existing exact or case-variant {@link File}, or {@code new File(dir, expectedFileName)} if absent
+     * @return existing exact or case-variant {@link File}, {@code new File(dir, expectedFileName)} if absent,
+     *         or {@code null} if {@code dir} is {@code null}
      */
     public static File resolveCaseInsensitiveFile(File dir, String expectedFileName) {
+        if (dir == null) {
+            return null;
+        }
         if (expectedFileName == null || expectedFileName.isEmpty()) {
             return dir;
         }
@@ -96,7 +100,7 @@ public final class FileUtil {
         if (exact.exists() && exact.isFile()) {
             return exact;
         }
-        if (dir != null && dir.exists() && dir.isDirectory()) {
+        if (dir.exists() && dir.isDirectory()) {
             File[] files = dir.listFiles();
             if (files != null) {
                 for (File f : files) {

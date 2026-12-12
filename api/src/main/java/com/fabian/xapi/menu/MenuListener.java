@@ -185,7 +185,10 @@ public class MenuListener implements Listener {
         }
         InventoryHolder holder = top.getHolder();
         if (holder instanceof Menu) {
-            ((Menu) holder).handleClose(event);
+            Menu menu = (Menu) holder;
+            if (!menu.consumeSuppressClose()) {
+                menu.handleClose(event);
+            }
         }
     }
 }

@@ -27,6 +27,7 @@ public abstract class PaginatedMenu extends Menu {
     private ItemStack borderItem;
     private ItemStack previousButtonItem;
     private ItemStack nextButtonItem;
+    private transient List<MenuItem> pendingEntries;
 
     public PaginatedMenu(Plugin plugin) {
         super(plugin);
@@ -128,7 +129,11 @@ public abstract class PaginatedMenu extends Menu {
 
         setDecorations();
 
-        List<MenuItem> entries = getEntries();
+        List<MenuItem> entries = this.pendingEntries;
+        this.pendingEntries = null;
+        if (entries == null) {
+            entries = getEntries();
+        }
         if (entries == null) {
             entries = Collections.emptyList();
         }
@@ -154,9 +159,10 @@ public abstract class PaginatedMenu extends Menu {
         int invSize = inventory.getSize();
         int prevSlot = getPreviousButtonSlot();
         int nextSlot = getNextButtonSlot();
+        int displayPage = this.page + 1;
 
         if (this.page > 0 && prevSlot >= 0 && prevSlot < invSize) {
-            ItemStack prevBtn = createPreviousButton(this.page, totalPages);
+            ItemStack prevBtn = createPreviousButton(displayPage, totalPages);
             if (prevBtn != null) {
                 setItem(prevSlot, prevBtn, new Consumer<InventoryClickEvent>() {
                     @Override
@@ -168,7 +174,7 @@ public abstract class PaginatedMenu extends Menu {
         }
 
         if (this.page + 1 < totalPages && nextSlot >= 0 && nextSlot < invSize) {
-            ItemStack nextBtn = createNextButton(this.page, totalPages);
+            ItemStack nextBtn = createNextButton(displayPage, totalPages);
             if (nextBtn != null) {
                 setItem(nextSlot, nextBtn, new Consumer<InventoryClickEvent>() {
                     @Override
@@ -210,20 +216,26 @@ public abstract class PaginatedMenu extends Menu {
     }
 
     public void setPage(int targetPage) {
-        int totalPages = getTotalPages();
+        List<MenuItem> entries = getEntries();
+        int count = entries != null ? entries.size() : 0;
+        int perPage = Math.max(1, getContentSlots().length);
+        int totalPages = computeTotalPages(count, perPage);
         int clamped = Math.max(0, Math.min(targetPage, totalPages - 1));
         if (clamped == this.page && inventory != null) {
             return;
         }
         this.page = clamped;
-        onPageChanged();
+        onPageChanged(entries);
     }
 
     public boolean nextPage() {
-        int totalPages = getTotalPages();
+        List<MenuItem> entries = getEntries();
+        int count = entries != null ? entries.size() : 0;
+        int perPage = Math.max(1, getContentSlots().length);
+        int totalPages = computeTotalPages(count, perPage);
         if (this.page + 1 < totalPages) {
             this.page++;
-            onPageChanged();
+            onPageChanged(entries);
             return true;
         }
         return false;
@@ -232,16 +244,18 @@ public abstract class PaginatedMenu extends Menu {
     public boolean previousPage() {
         if (this.page > 0) {
             this.page--;
-            onPageChanged();
+            onPageChanged(null);
             return true;
         }
         return false;
     }
 
-    private void onPageChanged() {
+    private void onPageChanged(List<MenuItem> preloadedEntries) {
+        this.pendingEntries = preloadedEntries;
         if (reopenOnPageChange()) {
             Player active = resolveActivePlayer();
             if (active != null && active.isOnline()) {
+                setSuppressNextClose(true);
                 open(active);
                 return;
             }
@@ -287,7 +301,10 @@ public abstract class PaginatedMenu extends Menu {
             return previousSlotOverride;
         }
         int invSize = inventory != null ? inventory.getSize() : normalizePreviewSize(getSize());
-        return invSize >= 9 ? invSize - 6 : 0;
+        if (invSize <= 9) {
+            return 0;
+        }
+        return invSize - 6;
     }
 
     protected void setNextButtonSlot(int slot) {
@@ -299,7 +316,10 @@ public abstract class PaginatedMenu extends Menu {
             return nextSlotOverride;
         }
         int invSize = inventory != null ? inventory.getSize() : normalizePreviewSize(getSize());
-        return invSize >= 9 ? invSize - 4 : Math.max(0, invSize - 1);
+        if (invSize <= 9) {
+            return Math.max(0, invSize - 1);
+        }
+        return invSize - 4;
     }
 
     protected void setBorderItem(ItemStack borderItem) {
@@ -318,21 +338,35 @@ public abstract class PaginatedMenu extends Menu {
         this.nextButtonItem = item != null ? item.clone() : null;
     }
 
+    /**
+     * Builds the "previous page" navigation button.
+     *
+     * @param currentPage 1-based current page number ({@link #getDisplayPage()})
+     * @param totalPages  total page count (1-based)
+     */
     protected ItemStack createPreviousButton(int currentPage, int totalPages) {
         if (previousButtonItem != null) {
             return previousButtonItem.clone();
         }
+        int targetPage = Math.max(1, currentPage - 1);
         return InventoryUtil.builder("ARROW")
-                .name("&ePrevious Page &7(" + currentPage + "/" + totalPages + ")")
+                .name("&ePrevious Page &7(" + targetPage + "/" + totalPages + ")")
                 .build();
     }
 
+    /**
+     * Builds the "next page" navigation button.
+     *
+     * @param currentPage 1-based current page number ({@link #getDisplayPage()})
+     * @param totalPages  total page count (1-based)
+     */
     protected ItemStack createNextButton(int currentPage, int totalPages) {
         if (nextButtonItem != null) {
             return nextButtonItem.clone();
         }
+        int targetPage = Math.min(totalPages, currentPage + 1);
         return InventoryUtil.builder("ARROW")
-                .name("&eNext Page &7(" + (currentPage + 2) + "/" + totalPages + ")")
+                .name("&eNext Page &7(" + targetPage + "/" + totalPages + ")")
                 .build();
     }
 
@@ -363,11 +397,14 @@ public abstract class PaginatedMenu extends Menu {
             }
             return slots;
         }
-        int usable = Math.max(1, invSize - (invSize >= 18 ? 9 : 2));
-        int[] slots = new int[usable];
-        for (int i = 0; i < usable; i++) {
-            slots[i] = i;
+        if (rows == 2) {
+            int[] slots = new int[9];
+            for (int i = 0; i < 9; i++) {
+                slots[i] = i;
+            }
+            return slots;
         }
-        return slots;
+        // Single-row (9-slot) layout: slot 0 = previous, slots 1..7 = content, slot 8 = next
+        return new int[]{1, 2, 3, 4, 5, 6, 7};
     }
 }
