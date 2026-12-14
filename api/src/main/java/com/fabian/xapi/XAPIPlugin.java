@@ -8,6 +8,7 @@ import com.fabian.xapi.metrics.Metrics;
 import com.fabian.xapi.scheduler.SchedulerUtil;
 import com.fabian.xapi.scheduler.ServerSupport;
 import com.fabian.xapi.update.UpdateChecker;
+import com.fabian.xapi.utils.BossBarUtil;
 import com.fabian.xapi.utils.DebugLogger;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
@@ -120,6 +121,7 @@ public final class XAPIPlugin extends JavaPlugin {
             metrics.shutdown();
             metrics = null;
         }
+        BossBarUtil.hideAll();
         DebugLogger.unregister(this);
         Bukkit.getConsoleSender().sendMessage(TextUtil.translateColors(
                 "&8[&bX-API&8] &7----------------------------------------------"));

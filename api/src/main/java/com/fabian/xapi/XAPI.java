@@ -6,6 +6,7 @@ import com.fabian.xapi.language.LanguageManager;
 import com.fabian.xapi.menu.MenuListener;
 import com.fabian.xapi.metrics.Metrics;
 import com.fabian.xapi.update.UpdateChecker;
+import com.fabian.xapi.utils.CooldownUtil;
 import com.fabian.xapi.utils.DebugLogger;
 import com.fabian.xapi.utils.LogUtil;
 import java.util.function.Function;
@@ -26,7 +27,7 @@ import org.bukkit.plugin.Plugin;
 public final class XAPI {
 
     /** The X-API library version. */
-    public static final String VERSION = "1.6";
+    public static final String VERSION = "1.7";
 
     private static volatile boolean initialized = false;
     private static volatile boolean adventureLoaded = false;
@@ -96,6 +97,10 @@ public final class XAPI {
 
     public static ChatInputManager createChatInputManager(Plugin plugin) {
         return new ChatInputManager(plugin);
+    }
+
+    public static CooldownUtil createCooldownManager() {
+        return CooldownUtil.create();
     }
 
     public static void registerMenuListener(Plugin plugin) {

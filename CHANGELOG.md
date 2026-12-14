@@ -1,6 +1,26 @@
 # Modrinth Changelog
 
 ```markdown
+🚀 X-API v1.7 - Changelog
+
+## ✨ New Features
+- **`LocationUtil` (`com.fabian.xapi.utils.LocationUtil`)**: Added cross-version `Location` serialization (`serialize`, `serializeBlock`, `deserialize`, `save`/`load` YAML helpers), horizontal centering (`center`), block comparison (`isSameBlock`), safe distance checking, and hazard-aware safe-teleport search (`isSafeLocation`, `findSafeLocation`).
+- **`CooldownUtil` (`com.fabian.xapi.utils.CooldownUtil`)**: Added thread-safe per-player cooldown management (`XAPI.createCooldownManager()` / `CooldownUtil.create()` / global shortcuts), bypass permission checks, expired cleanup, and human-readable duration formatting (`formatDuration`).
+- **`EconomyUtil` (`com.fabian.xapi.utils.EconomyUtil`)**: Added optional reflection-based Vault Economy integration (`isAvailable`, `getBalance`, `has`, `withdraw`, `deposit`, `format`, `getCurrencyName`) with zero hard dependencies.
+- **`BossBarUtil` (`com.fabian.xapi.utils.BossBarUtil`)**: Added multi-version BossBar helper (1.9–26.3+ `Bukkit.createBossBar`) with `showTimed(...)` via `SchedulerUtil`, automatic cleanup on plugin disable, and ActionBar fallback on 1.8.8.
+
+## ⚡ Improvements
+- **`PlayerUtil.sendTitle`**: Added native Adventure `Audience#showTitle` support via reflection (preserving MiniMessage gradients/RGB on Paper) while keeping legacy & 1.8.8 NMS fallbacks.
+- **`SchedulerUtil`**: Guarded all scheduling methods with `!plugin.isEnabled()` checks and caught `IllegalPluginAccessException` during server shutdown/reloads.
+- **`Menu` & `MenuListener`**: Added `Menu#allowBottomInventoryClicks()` so read-only menus can optionally allow bottom player-inventory interactions while still blocking shift-clicks and item collections into the menu.
+- **`ChatInputManager`**: Added `prompt(...)` overloads accepting a `Predicate<String>` validator and retry `invalidMessage` while preserving remaining timeout tracking.
+- **`XAPICommand` (`/xapi`)**: Added `/xapi info` runtime/hook diagnostics and `/xapi debug [on|off]` runtime toggling.
+
+## 🐛 Bug Fixes
+- **`CommandUtil`**: Prioritized reading the mutable `knownCommands` field in `getKnownCommands(CommandMap)` before falling back to `getKnownCommands()`, and updated `unregisterCommand(Plugin, String)` to collect matching keys before calling `known.remove(key)` safely (avoiding `UnsupportedOperationException` and `ConcurrentModificationException` on newer Paper/Bukkit builds).
+
+---
+
 🚀 X-API v1.6 - Changelog
 
 ## ✨ Improvements
@@ -35,6 +55,30 @@
 # SpigotMC Changelog (BBCode)
 
 ```bbcode
+[SIZE=6][B][COLOR=#00AAFF]🚀 X-API v1.7 - Changelog[/COLOR][/B][/SIZE]
+
+[SIZE=5][B][COLOR=#55FF55]✨ New Features[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]LocationUtil:[/B] Added cross-version [ICODE]Location[/ICODE] serialization ([ICODE]serialize[/ICODE], [ICODE]deserialize[/ICODE], YAML [ICODE]save[/ICODE]/[ICODE]load[/ICODE]), [ICODE]center[/ICODE], [ICODE]isSameBlock[/ICODE], and safe-teleport search ([ICODE]isSafeLocation[/ICODE], [ICODE]findSafeLocation[/ICODE]).
+[*][B]CooldownUtil:[/B] Added thread-safe per-player cooldown tracking ([ICODE]XAPI.createCooldownManager()[/ICODE]), bypass permission support, and human-readable duration formatting ([ICODE]formatDuration[/ICODE]).
+[*][B]EconomyUtil:[/B] Added optional reflection-based Vault Economy bridge with zero hard dependencies.
+[*][B]BossBarUtil:[/B] Added multi-version BossBar helper (1.9–26.3+) with [ICODE]showTimed(...)[/ICODE], disable cleanup, and 1.8.8 ActionBar fallback.
+[/LIST]
+
+[SIZE=5][B][COLOR=#FFAA00]⚡ Improvements[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]PlayerUtil:[/B] Added native Adventure [ICODE]showTitle[/ICODE] support via reflection for MiniMessage/RGB titles while keeping 1.8.8–26.3+ fallbacks.
+[*][B]SchedulerUtil:[/B] Guarded task scheduling with [ICODE]!plugin.isEnabled()[/ICODE] and [ICODE]IllegalPluginAccessException[/ICODE] protection.
+[*][B]Menu & MenuListener:[/B] Added [ICODE]allowBottomInventoryClicks()[/ICODE] option for read-only GUIs.
+[*][B]ChatInputManager:[/B] Added [ICODE]Predicate<String>[/ICODE] validation with automatic retry and [ICODE]invalidMessage[/ICODE].
+[*][B]/xapi Command:[/B] Added [ICODE]/xapi info[/ICODE] diagnostics and [ICODE]/xapi debug [on|off][/ICODE] runtime toggling.
+[/LIST]
+
+[SIZE=5][B][COLOR=#FF5555]🐛 Bug Fixes[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]CommandUtil:[/B] Prioritized reading the mutable [ICODE]knownCommands[/ICODE] field in [ICODE]getKnownCommands(CommandMap)[/ICODE] before falling back to [ICODE]getKnownCommands()[/ICODE], and updated [ICODE]unregisterCommand(Plugin, String)[/ICODE] to collect matching keys first and remove them safely via [ICODE]known.remove(key)[/ICODE].
+[/LIST]
+
 [SIZE=6][B][COLOR=#00AAFF]🚀 X-API v1.6 - Changelog[/COLOR][/B][/SIZE]
 
 [SIZE=5][B][COLOR=#FFAA00]✨ Improvements[/COLOR][/B][/SIZE]

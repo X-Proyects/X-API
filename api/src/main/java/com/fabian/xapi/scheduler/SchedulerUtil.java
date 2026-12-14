@@ -171,7 +171,7 @@ public final class SchedulerUtil {
     // ──────────────────────────────────────────────────────
 
     public static void runAsync(Plugin plugin, Runnable task) {
-        if (plugin == null || task == null) return;
+        if (plugin == null || task == null || !plugin.isEnabled()) return;
         if (isFolia) {
             if (asyncScheduler != null && asyncRunNowMethod != null) {
                 try {
@@ -184,7 +184,10 @@ public final class SchedulerUtil {
             }
             java.util.concurrent.CompletableFuture.runAsync(task);
         } else {
-            Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
+            try {
+                Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
         }
     }
 
@@ -203,7 +206,7 @@ public final class SchedulerUtil {
     }
 
     public static TaskWrapper runAsyncDelayed(Plugin plugin, Runnable task, long delayTicks) {
-        if (plugin == null || task == null) return () -> {};
+        if (plugin == null || task == null || !plugin.isEnabled()) return () -> {};
         if (isFolia) {
             try {
                 long delayMillis = Math.max(1L, delayTicks * 50L);
@@ -214,8 +217,11 @@ public final class SchedulerUtil {
                 e.printStackTrace();
             }
         } else {
-            BukkitTask bukkitTask = Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, task, delayTicks);
-            return bukkitTask::cancel;
+            try {
+                BukkitTask bukkitTask = Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, task, delayTicks);
+                return bukkitTask::cancel;
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
         }
         return () -> {};
     }
@@ -229,7 +235,7 @@ public final class SchedulerUtil {
     }
 
     public static TaskWrapper runAsyncTimer(Plugin plugin, Runnable task, long delayTicks, long periodTicks) {
-        if (plugin == null || task == null) return () -> {};
+        if (plugin == null || task == null || !plugin.isEnabled()) return () -> {};
         if (isFolia) {
             try {
                 long initialDelayMillis = Math.max(1L, delayTicks) * 50L;
@@ -241,8 +247,11 @@ public final class SchedulerUtil {
                 e.printStackTrace();
             }
         } else {
-            BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, task, delayTicks, periodTicks);
-            return bukkitTask::cancel;
+            try {
+                BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, task, delayTicks, periodTicks);
+                return bukkitTask::cancel;
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
         }
         return () -> {};
     }
@@ -324,7 +333,7 @@ public final class SchedulerUtil {
     // ──────────────────────────────────────────────────────
 
     public static TaskWrapper runRegionTimer(Plugin plugin, Location location, Runnable task, long delayTicks, long periodTicks) {
-        if (plugin == null || task == null) return () -> {};
+        if (plugin == null || task == null || !plugin.isEnabled()) return () -> {};
         if (isFolia) {
             try {
                 long initialDelay = Math.max(1L, delayTicks);
@@ -341,14 +350,17 @@ public final class SchedulerUtil {
                 e.printStackTrace();
             }
         } else {
-            BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimer(plugin, task, delayTicks, periodTicks);
-            return bukkitTask::cancel;
+            try {
+                BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimer(plugin, task, delayTicks, periodTicks);
+                return bukkitTask::cancel;
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
         }
         return () -> {};
     }
 
     public static TaskWrapper runRegionDelayed(Plugin plugin, Location location, Runnable task, long delayTicks) {
-        if (plugin == null || task == null) return () -> {};
+        if (plugin == null || task == null || !plugin.isEnabled()) return () -> {};
         if (isFolia) {
             try {
                 long safeDelay = Math.max(1L, delayTicks);
@@ -364,14 +376,17 @@ public final class SchedulerUtil {
                 e.printStackTrace();
             }
         } else {
-            BukkitTask bukkitTask = Bukkit.getScheduler().runTaskLater(plugin, task, delayTicks);
-            return bukkitTask::cancel;
+            try {
+                BukkitTask bukkitTask = Bukkit.getScheduler().runTaskLater(plugin, task, delayTicks);
+                return bukkitTask::cancel;
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
         }
         return () -> {};
     }
 
     public static void runRegion(Plugin plugin, Location location, Runnable task) {
-        if (plugin == null || task == null) return;
+        if (plugin == null || task == null || !plugin.isEnabled()) return;
         if (isFolia) {
             try {
                 if (location != null && location.getWorld() != null) {
@@ -383,7 +398,10 @@ public final class SchedulerUtil {
                 e.printStackTrace();
             }
         } else {
-            Bukkit.getScheduler().runTask(plugin, task);
+            try {
+                Bukkit.getScheduler().runTask(plugin, task);
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
         }
     }
 
@@ -427,7 +445,7 @@ public final class SchedulerUtil {
     }
 
     public static TaskWrapper runEntityTimer(Plugin plugin, Entity entity, Runnable task, long delayTicks, long periodTicks) {
-        if (plugin == null || task == null) return () -> {};
+        if (plugin == null || task == null || !plugin.isEnabled()) return () -> {};
         if (entity == null) {
             return runRegionTimer(plugin, null, task, delayTicks, periodTicks);
         }
@@ -446,13 +464,17 @@ public final class SchedulerUtil {
             }
             return () -> {};
         } else {
-            BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimer(plugin, task, delayTicks, periodTicks);
-            return bukkitTask::cancel;
+            try {
+                BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimer(plugin, task, delayTicks, periodTicks);
+                return bukkitTask::cancel;
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+                return () -> {};
+            }
         }
     }
 
     public static TaskWrapper runEntityDelayed(Plugin plugin, Entity entity, Runnable task, long delayTicks) {
-        if (plugin == null || task == null) return () -> {};
+        if (plugin == null || task == null || !plugin.isEnabled()) return () -> {};
         if (entity == null) {
             return runRegionDelayed(plugin, null, task, delayTicks);
         }
@@ -480,13 +502,17 @@ public final class SchedulerUtil {
             }
             return () -> {};
         } else {
-            BukkitTask bukkitTask = Bukkit.getScheduler().runTaskLater(plugin, task, delayTicks);
-            return bukkitTask::cancel;
+            try {
+                BukkitTask bukkitTask = Bukkit.getScheduler().runTaskLater(plugin, task, delayTicks);
+                return bukkitTask::cancel;
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+                return () -> {};
+            }
         }
     }
 
     public static void runEntity(Plugin plugin, Entity entity, Runnable task) {
-        if (plugin == null || task == null) return;
+        if (plugin == null || task == null || !plugin.isEnabled()) return;
         if (entity == null) {
             runRegion(plugin, null, task);
             return;
@@ -502,7 +528,10 @@ public final class SchedulerUtil {
                 }
             }
         } else {
-            Bukkit.getScheduler().runTask(plugin, task);
+            try {
+                Bukkit.getScheduler().runTask(plugin, task);
+            } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            }
         }
     }
 

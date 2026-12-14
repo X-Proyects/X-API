@@ -78,7 +78,22 @@ public class MenuListener implements Listener {
         Inventory clicked = getClickedInventory(event, top, rawSlot, topSize);
 
         if (menu.cancelAllClicks()) {
-            event.setCancelled(true);
+            if (!menu.allowBottomInventoryClicks()) {
+                event.setCancelled(true);
+            } else if (rawSlot < topSize || event.isShiftClick()) {
+                event.setCancelled(true);
+            } else if (event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
+                ItemStack cursor = event.getCursor();
+                if (!InventoryUtil.isAir(cursor)) {
+                    for (int i = 0; i < topSize; i++) {
+                        ItemStack slotItem = top.getItem(i);
+                        if (slotItem != null && slotItem.isSimilar(cursor)) {
+                            event.setCancelled(true);
+                            break;
+                        }
+                    }
+                }
+            }
         } else if (rawSlot >= 0 && rawSlot < topSize && menu.isProtectedSlot(rawSlot)) {
             event.setCancelled(true);
         } else if (event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {

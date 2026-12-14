@@ -65,6 +65,15 @@ public abstract class Menu implements InventoryHolder {
     }
 
     /**
+     * When {@link #cancelAllClicks()} is {@code true}, returns whether clicks strictly inside
+     * the player's own bottom inventory should still be allowed (while still blocking
+     * shift-clicks and item collections into the menu). Defaults to {@code false}.
+     */
+    public boolean allowBottomInventoryClicks() {
+        return false;
+    }
+
+    /**
      * For semi-editable menus ({@link #cancelAllClicks()} == {@code false}), returns whether
      * the given top-inventory raw slot is a protected UI slot (buttons/borders) whose clicks,
      * drags, shift-clicks, and item collections should be cancelled automatically.

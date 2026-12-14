@@ -11,7 +11,7 @@ commands:
   xapi:
     description: Main command for X-API.
     aliases: [xpi]
-    usage: /<command> <help|reload|update>
+    usage: /<command> <help|info|debug|reload|update>
     permission: xapi.admin
 
 permissions:

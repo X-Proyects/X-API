@@ -17,7 +17,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -165,12 +164,19 @@ public final class CommandUtil {
                 target.unregister(commandMap);
             } catch (Throwable ignored) {
             }
-            Iterator<Map.Entry<String, Command>> it = known.entrySet().iterator();
-            while (it.hasNext()) {
-                Map.Entry<String, Command> entry = it.next();
-                if (entry.getValue() == target || entry.getValue().equals(target)) {
-                    it.remove();
-                    removed = true;
+            List<String> keysToRemove = new ArrayList<>();
+            for (Map.Entry<String, Command> entry : known.entrySet()) {
+                if (entry.getValue() == target || target.equals(entry.getValue())) {
+                    keysToRemove.add(entry.getKey());
+                }
+            }
+            for (String key : keysToRemove) {
+                try {
+                    if (known.remove(key) != null) {
+                        removed = true;
+                    }
+                } catch (UnsupportedOperationException ignored) {
+                    break;
                 }
             }
         }
@@ -221,14 +227,6 @@ public final class CommandUtil {
     @SuppressWarnings("unchecked")
     private static Map<String, Command> getKnownCommands(CommandMap commandMap) {
         try {
-            Method method = commandMap.getClass().getMethod("getKnownCommands");
-            Object res = method.invoke(commandMap);
-            if (res instanceof Map) {
-                return (Map<String, Command>) res;
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
             Field field = findField(commandMap.getClass(), "knownCommands");
             if (field != null) {
                 field.setAccessible(true);
@@ -236,6 +234,14 @@ public final class CommandUtil {
                 if (res instanceof Map) {
                     return (Map<String, Command>) res;
                 }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Method method = commandMap.getClass().getMethod("getKnownCommands");
+            Object res = method.invoke(commandMap);
+            if (res instanceof Map) {
+                return (Map<String, Command>) res;
             }
         } catch (Throwable ignored) {
         }

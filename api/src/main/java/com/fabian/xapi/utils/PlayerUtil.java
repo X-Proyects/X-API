@@ -7,8 +7,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.time.Duration;
 
 /**
  * Shared player messaging, action bar, title, and sound helpers for X-Projects plugins
@@ -34,8 +34,15 @@ public final class PlayerUtil {
     @SuppressWarnings("deprecation")
     public static void sendTitle(Player player, String title, String subtitle, int fadeIn, int stay, int fadeOut) {
         if (player == null) return;
-        String t = title != null ? TextUtil.translateColors(TextUtil.applyPapi(player, title)) : "";
-        String sub = subtitle != null ? TextUtil.translateColors(TextUtil.applyPapi(player, subtitle)) : "";
+        String rawTitle = title != null ? TextUtil.applyPapi(player, title) : "";
+        String rawSubtitle = subtitle != null ? TextUtil.applyPapi(player, subtitle) : "";
+
+        if (TextUtil.isAdventureAvailable() && AdventurePlayerBridge.showTitle(player, rawTitle, rawSubtitle, fadeIn, stay, fadeOut)) {
+            return;
+        }
+
+        String t = !rawTitle.isEmpty() ? TextUtil.translateColors(rawTitle) : "";
+        String sub = !rawSubtitle.isEmpty() ? TextUtil.translateColors(rawSubtitle) : "";
 
         if (!titleMethodsChecked) {
             titleMethodsChecked = true;
@@ -145,12 +152,66 @@ public final class PlayerUtil {
     private static final class AdventurePlayerBridge {
         private static final Method PLAYER_KICK_METHOD = findMethod(Player.class, "kick", Component.class);
         private static final Method PLAYER_DISPLAY_NAME_METHOD = findMethod(Player.class, "displayName");
+        private static final Class<?> TITLE_CLASS = findClass("net.kyori.adventure.title.Title");
+        private static final Class<?> TIMES_CLASS = findClass("net.kyori.adventure.title.Title$Times");
+        private static final Method SHOW_TITLE_METHOD = findShowTitleMethod();
+        private static final Method TIMES_FACTORY_METHOD = findTimesFactoryMethod();
+        private static final Method TITLE_FACTORY_METHOD = findTitleFactoryMethod();
+
+        private static Class<?> findClass(String name) {
+            try {
+                return Class.forName(name);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
 
         private static Method findMethod(Class<?> owner, String name, Class<?>... params) {
+            if (owner == null) return null;
             try {
                 return owner.getMethod(name, params);
             } catch (Throwable ignored) {
                 return null;
+            }
+        }
+
+        private static Method findShowTitleMethod() {
+            if (TITLE_CLASS == null) return null;
+            Method m = findMethod(Player.class, "showTitle", TITLE_CLASS);
+            if (m != null) return m;
+            Class<?> audience = findClass("net.kyori.adventure.audience.Audience");
+            return findMethod(audience, "showTitle", TITLE_CLASS);
+        }
+
+        private static Method findTimesFactoryMethod() {
+            if (TIMES_CLASS == null) return null;
+            return findMethod(TIMES_CLASS, "times", Duration.class, Duration.class, Duration.class);
+        }
+
+        private static Method findTitleFactoryMethod() {
+            if (TITLE_CLASS == null || TIMES_CLASS == null) return null;
+            return findMethod(TITLE_CLASS, "title", Component.class, Component.class, TIMES_CLASS);
+        }
+
+        private static boolean showTitle(Player player, String rawTitle, String rawSubtitle, int fadeInTicks, int stayTicks, int fadeOutTicks) {
+            if (SHOW_TITLE_METHOD == null || TIMES_FACTORY_METHOD == null || TITLE_FACTORY_METHOD == null) {
+                return false;
+            }
+            if (!SHOW_TITLE_METHOD.getDeclaringClass().isInstance(player)) {
+                return false;
+            }
+            try {
+                Component titleComp = (rawTitle == null || rawTitle.isEmpty()) ? Component.empty() : TextUtil.component(rawTitle);
+                Component subComp = (rawSubtitle == null || rawSubtitle.isEmpty()) ? Component.empty() : TextUtil.component(rawSubtitle);
+                Object times = TIMES_FACTORY_METHOD.invoke(null,
+                        Duration.ofMillis(Math.max(0, fadeInTicks) * 50L),
+                        Duration.ofMillis(Math.max(0, stayTicks) * 50L),
+                        Duration.ofMillis(Math.max(0, fadeOutTicks) * 50L));
+                Object advTitle = TITLE_FACTORY_METHOD.invoke(null, titleComp, subComp, times);
+                SHOW_TITLE_METHOD.invoke(player, advTitle);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
             }
         }
 

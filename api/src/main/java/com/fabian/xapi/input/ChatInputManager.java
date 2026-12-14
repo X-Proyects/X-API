@@ -15,11 +15,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Manages asynchronous chat input prompts for players, automatically handling
- * cancellation keywords, {@link PlayerQuitEvent} cleanup, and dispatching callbacks
- * back onto the player's region/main thread via {@link SchedulerUtil}.
+ * cancellation keywords, optional input validation with retry, {@link PlayerQuitEvent} cleanup,
+ * and dispatching callbacks back onto the player's region/main thread via {@link SchedulerUtil}.
  */
 public class ChatInputManager implements Listener {
 
@@ -34,51 +35,69 @@ public class ChatInputManager implements Listener {
     }
 
     public void prompt(Player player, String promptMessage, Consumer<String> onInput) {
-        prompt(player, promptMessage, "cancel", 0L, onInput, null, null);
+        prompt(player, promptMessage, "cancel", 0L, null, null, onInput, null, null);
     }
 
     public void prompt(Player player, String promptMessage, Consumer<String> onInput, Runnable onCancel) {
-        prompt(player, promptMessage, "cancel", 0L, onInput, onCancel, null);
+        prompt(player, promptMessage, "cancel", 0L, null, null, onInput, onCancel, null);
     }
 
     public void prompt(Player player, String promptMessage, long timeoutTicks,
                        Consumer<String> onInput, Runnable onCancelOrTimeout) {
-        prompt(player, promptMessage, "cancel", timeoutTicks, onInput, onCancelOrTimeout, onCancelOrTimeout);
+        prompt(player, promptMessage, "cancel", timeoutTicks, null, null, onInput, onCancelOrTimeout, onCancelOrTimeout);
     }
 
     public void prompt(Player player, String promptMessage, String cancelKeyword,
                        Consumer<String> onInput, Runnable onCancel) {
-        prompt(player, promptMessage, cancelKeyword, 0L, onInput, onCancel, null);
+        prompt(player, promptMessage, cancelKeyword, 0L, null, null, onInput, onCancel, null);
     }
 
     public void prompt(Player player, String promptMessage, String cancelKeyword, long timeoutTicks,
                        Consumer<String> onInput, Runnable onCancel, Runnable onTimeout) {
+        prompt(player, promptMessage, cancelKeyword, timeoutTicks, null, null, onInput, onCancel, onTimeout);
+    }
+
+    public void prompt(Player player,
+                       String promptMessage,
+                       String cancelKeyword,
+                       long timeoutTicks,
+                       Predicate<String> validator,
+                       String invalidMessage,
+                       Consumer<String> onInput,
+                       Runnable onCancel,
+                       Runnable onTimeout) {
         if (player == null || !player.isOnline() || onInput == null) return;
 
         String keyword = (cancelKeyword != null && !cancelKeyword.isEmpty()) ? cancelKeyword : "cancel";
         UUID uuid = player.getUniqueId();
-        PendingInput pending = new PendingInput(keyword, onInput, onCancel, onTimeout);
+        long deadlineMillis = timeoutTicks > 0L ? System.currentTimeMillis() + (timeoutTicks * 50L) : 0L;
+        PendingInput pending = new PendingInput(keyword, deadlineMillis, validator, invalidMessage, onInput, onCancel, onTimeout);
         PendingInput previous = pendingInputs.put(uuid, pending);
         if (previous != null) {
             previous.cancelTimeout();
         }
 
-        if (timeoutTicks > 0L && plugin != null && plugin.isEnabled()) {
-            SchedulerUtil.TaskWrapper task = SchedulerUtil.runEntityDelayed(plugin, player, () -> {
-                if (pendingInputs.remove(uuid, pending)) {
-                    if (player.isOnline() && pending.onTimeout != null) {
-                        pending.onTimeout.run();
-                    }
-                }
-            }, timeoutTicks);
-            pending.timeoutTask = task;
-            if (pendingInputs.get(uuid) != pending) {
-                task.cancel();
-            }
+        if (timeoutTicks > 0L) {
+            scheduleTimeout(player, uuid, pending, timeoutTicks);
         }
 
         if (promptMessage != null && !promptMessage.isEmpty()) {
             TextUtil.sendMessage(player, promptMessage);
+        }
+    }
+
+    private void scheduleTimeout(Player player, UUID uuid, PendingInput pending, long ticks) {
+        if (ticks <= 0L || plugin == null || !plugin.isEnabled()) return;
+        SchedulerUtil.TaskWrapper task = SchedulerUtil.runEntityDelayed(plugin, player, () -> {
+            if (pendingInputs.remove(uuid, pending)) {
+                if (player.isOnline() && pending.onTimeout != null) {
+                    pending.onTimeout.run();
+                }
+            }
+        }, ticks);
+        pending.timeoutTask = task;
+        if (pendingInputs.get(uuid) != pending) {
+            task.cancel();
         }
     }
 
@@ -111,7 +130,8 @@ public class ChatInputManager implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onPlayerChat(AsyncPlayerChatEvent event) {
         Player player = event.getPlayer();
-        PendingInput pending = pendingInputs.remove(player.getUniqueId());
+        UUID uuid = player.getUniqueId();
+        PendingInput pending = pendingInputs.remove(uuid);
         if (pending == null) {
             return;
         }
@@ -126,9 +146,29 @@ public class ChatInputManager implements Listener {
                 if (pending.onCancel != null) {
                     pending.onCancel.run();
                 }
-            } else {
-                pending.onInput.accept(message);
+                return;
             }
+            if (pending.validator != null && !pending.validator.test(message)) {
+                if (pending.invalidMessage != null && !pending.invalidMessage.isEmpty()) {
+                    TextUtil.sendMessage(player, pending.invalidMessage);
+                }
+                if (pending.deadlineMillis > 0L) {
+                    long remainingMillis = pending.deadlineMillis - System.currentTimeMillis();
+                    if (remainingMillis <= 0L) {
+                        if (pending.onTimeout != null) {
+                            pending.onTimeout.run();
+                        }
+                        return;
+                    }
+                    if (pendingInputs.putIfAbsent(uuid, pending) == null) {
+                        scheduleTimeout(player, uuid, pending, Math.max(1L, remainingMillis / 50L));
+                    }
+                } else {
+                    pendingInputs.putIfAbsent(uuid, pending);
+                }
+                return;
+            }
+            pending.onInput.accept(message);
         });
     }
 
@@ -142,13 +182,25 @@ public class ChatInputManager implements Listener {
 
     private static final class PendingInput {
         private final String cancelKeyword;
+        private final long deadlineMillis;
+        private final Predicate<String> validator;
+        private final String invalidMessage;
         private final Consumer<String> onInput;
         private final Runnable onCancel;
         private final Runnable onTimeout;
         private volatile SchedulerUtil.TaskWrapper timeoutTask;
 
-        private PendingInput(String cancelKeyword, Consumer<String> onInput, Runnable onCancel, Runnable onTimeout) {
+        private PendingInput(String cancelKeyword,
+                             long deadlineMillis,
+                             Predicate<String> validator,
+                             String invalidMessage,
+                             Consumer<String> onInput,
+                             Runnable onCancel,
+                             Runnable onTimeout) {
             this.cancelKeyword = cancelKeyword;
+            this.deadlineMillis = deadlineMillis;
+            this.validator = validator;
+            this.invalidMessage = invalidMessage;
             this.onInput = onInput;
             this.onCancel = onCancel;
             this.onTimeout = onTimeout;
