@@ -1,6 +1,19 @@
 # Modrinth Changelog
 
 ```markdown
+🚀 X-API v1.8 - Changelog
+
+## ✨ New Features
+- **Unified Integrations (`HookManager`)**: Added reflection-based hooks for **LuckPerms** (prefix, suffix, primary group, group weights), **Vault Chat** (fallback prefixes and groups), **DiscordSRV** (global chat and alert dispatch), and **MiniPlaceholders** tag integration with zero hard dependencies in `pom.xml`.
+- **Internal EventBus (`XEventBus`)**: Added a thread-safe, ultra-lightweight internal event bus with execution priorities (`EventPriority`), cancellation support (`XCancellable`), and synchronous/asynchronous dispatches (`XEventBus.global()`, `XAPI.getEventBus()`) for seamless inter-plugin communication across X-Projects.
+- **Database & Migration Engine (`DatabaseManager` & `SchemaMigrator`)**: Added connection pooling powered by HikariCP (supporting SQLite, MySQL, and MariaDB) with runtime driver downloads via Libby (`XAPI.loadDatabaseLibraries`) and automated transactional schema migrations (`V1__init.sql`, `V2__add_column.sql`) tracked in `xapi_schema_history`.
+
+## ⚡ Improvements
+- **Menu Anti-Dupe & Click Debounce**: Added client click debouncing (`Menu#isClickDebounceEnabled()`, `Menu#getClickDebounceMillis()`) in `MenuListener` with automatic per-player cooldowns to prevent rapid packet flooding and item duplication exploits.
+- **`/xapi info` Diagnostics**: Expanded runtime status reporting to show hook connectivity for LuckPerms, DiscordSRV, Vault Chat, Vault Economy, PlaceholderAPI, and MiniPlaceholders.
+
+---
+
 🚀 X-API v1.7 - Changelog
 
 ## ✨ New Features
@@ -55,6 +68,21 @@
 # SpigotMC Changelog (BBCode)
 
 ```bbcode
+[SIZE=6][B][COLOR=#00AAFF]🚀 X-API v1.8 - Changelog[/COLOR][/B][/SIZE]
+
+[SIZE=5][B][COLOR=#55FF55]✨ New Features[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]Unified Integrations (HookManager):[/B] Added reflection-based hooks for [ICODE]LuckPerms[/ICODE] (prefix, suffix, primary group, group weights), [ICODE]Vault Chat[/ICODE] (fallback prefixes and groups), [ICODE]DiscordSRV[/ICODE] (global chat and alert dispatch), and [ICODE]MiniPlaceholders[/ICODE] tag integration without compile-time dependencies.
+[*][B]Internal EventBus (XEventBus):[/B] Added a thread-safe, lightweight internal event bus with execution priorities ([ICODE]EventPriority[/ICODE]), cancellation support ([ICODE]XCancellable[/ICODE]), and synchronous/asynchronous dispatches for seamless inter-plugin communication across X-Projects.
+[*][B]Database & Migration Engine (DatabaseManager & SchemaMigrator):[/B] Added connection pooling powered by HikariCP (supporting SQLite, MySQL, and MariaDB) with runtime driver downloads via Libby ([ICODE]XAPI.loadDatabaseLibraries[/ICODE]) and automated transactional schema migrations ([ICODE]V1__init.sql[/ICODE]) tracked in [ICODE]xapi_schema_history[/ICODE].
+[/LIST]
+
+[SIZE=5][B][COLOR=#FFAA00]⚡ Improvements[/COLOR][/B][/SIZE]
+[LIST]
+[*][B]Menu Anti-Dupe & Click Debounce:[/B] Added client click debouncing ([ICODE]Menu#isClickDebounceEnabled()[/ICODE], [ICODE]Menu#getClickDebounceMillis()[/ICODE]) in [ICODE]MenuListener[/ICODE] with per-player cooldowns to prevent rapid packet flooding and item duplication exploits.
+[*][B]/xapi info Diagnostics:[/B] Expanded runtime status reporting to show hook connectivity for LuckPerms, DiscordSRV, Vault Chat, Vault Economy, PlaceholderAPI, and MiniPlaceholders.
+[/LIST]
+
 [SIZE=6][B][COLOR=#00AAFF]🚀 X-API v1.7 - Changelog[/COLOR][/B][/SIZE]
 
 [SIZE=5][B][COLOR=#55FF55]✨ New Features[/COLOR][/B][/SIZE]

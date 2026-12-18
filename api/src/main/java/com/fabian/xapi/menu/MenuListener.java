@@ -14,6 +14,10 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Shared Bukkit listener for {@link Menu} instances.
  * Automatically cancels clicks when {@link Menu#cancelAllClicks()} is enabled,
@@ -27,6 +31,7 @@ import org.bukkit.plugin.Plugin;
 public class MenuListener implements Listener {
 
     private static volatile Plugin registeredHost;
+    private final Map<UUID, Long> clickDebounceMap = new ConcurrentHashMap<>();
 
     public static synchronized void register(Plugin plugin) {
         if (plugin == null || !plugin.isEnabled()) return;
@@ -73,6 +78,19 @@ public class MenuListener implements Listener {
         }
 
         Menu menu = (Menu) holder;
+
+        if (menu.isClickDebounceEnabled() && event.getWhoClicked() instanceof Player) {
+            UUID uuid = event.getWhoClicked().getUniqueId();
+            long now = System.currentTimeMillis();
+            Long last = clickDebounceMap.get(uuid);
+            long threshold = Math.max(0L, menu.getClickDebounceMillis());
+            if (last != null && threshold > 0L && (now - last) < threshold) {
+                event.setCancelled(true);
+                return;
+            }
+            clickDebounceMap.put(uuid, now);
+        }
+
         int topSize = top.getSize();
         int rawSlot = event.getRawSlot();
         Inventory clicked = getClickedInventory(event, top, rawSlot, topSize);
@@ -205,5 +223,6 @@ public class MenuListener implements Listener {
                 menu.handleClose(event);
             }
         }
+        clickDebounceMap.remove(event.getPlayer().getUniqueId());
     }
 }

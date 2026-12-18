@@ -1,6 +1,10 @@
 package com.fabian.xapi;
 
 import com.fabian.xapi.config.ConfigManager;
+import com.fabian.xapi.database.DatabaseConfig;
+import com.fabian.xapi.database.DatabaseManager;
+import com.fabian.xapi.database.DatabaseType;
+import com.fabian.xapi.event.XEventBus;
 import com.fabian.xapi.input.ChatInputManager;
 import com.fabian.xapi.language.LanguageManager;
 import com.fabian.xapi.menu.MenuListener;
@@ -9,6 +13,7 @@ import com.fabian.xapi.update.UpdateChecker;
 import com.fabian.xapi.utils.CooldownUtil;
 import com.fabian.xapi.utils.DebugLogger;
 import com.fabian.xapi.utils.LogUtil;
+import java.sql.SQLException;
 import java.util.function.Function;
 import net.byteflux.libby.BukkitLibraryManager;
 import net.byteflux.libby.Library;
@@ -27,7 +32,7 @@ import org.bukkit.plugin.Plugin;
 public final class XAPI {
 
     /** The X-API library version. */
-    public static final String VERSION = "1.7";
+    public static final String VERSION = "1.8";
 
     private static volatile boolean initialized = false;
     private static volatile boolean adventureLoaded = false;
@@ -103,6 +108,18 @@ public final class XAPI {
         return CooldownUtil.create();
     }
 
+    public static DatabaseManager createDatabaseManager(Plugin plugin, DatabaseConfig config) throws SQLException {
+        return new DatabaseManager(plugin, config);
+    }
+
+    public static XEventBus getEventBus() {
+        return XEventBus.global();
+    }
+
+    public static XEventBus createEventBus() {
+        return XEventBus.create();
+    }
+
     public static void registerMenuListener(Plugin plugin) {
         MenuListener.register(plugin);
     }
@@ -170,6 +187,24 @@ public final class XAPI {
         loadLibrary("net.kyori", "examination-string", "1.3.0");
         loadLibrary("net.kyori", "option", "1.0.0");
         adventureLoaded = true;
+    }
+
+    /**
+     * Downloads and loads database dependencies (SLF4J, HikariCP, and JDBC driver)
+     * at runtime via X-API's library manager.
+     */
+    public static synchronized void loadDatabaseLibraries(DatabaseType type) {
+        ensureInitialized();
+        loadLibrary("org.slf4j", "slf4j-api", "1.7.36");
+        loadLibrary("org.slf4j", "slf4j-nop", "1.7.36");
+        loadLibrary("com.zaxxer", "HikariCP", "4.0.3");
+        if (type == DatabaseType.SQLITE) {
+            loadLibrary("org.xerial", "sqlite-jdbc", "3.45.1.0");
+        } else if (type == DatabaseType.MYSQL) {
+            loadLibrary("mysql", "mysql-connector-java", "8.0.33");
+        } else if (type == DatabaseType.MARIADB) {
+            loadLibrary("org.mariadb.jdbc", "mariadb-java-client", "2.7.10");
+        }
     }
 
     public static Plugin getHostPlugin() {

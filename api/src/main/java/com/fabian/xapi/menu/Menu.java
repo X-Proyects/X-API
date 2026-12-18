@@ -82,6 +82,22 @@ public abstract class Menu implements InventoryHolder {
         return false;
     }
 
+    /**
+     * Whether client click debouncing / anti-dupe protection is enabled.
+     * When enabled, rapid clicks faster than {@link #getClickDebounceMillis()} are cancelled.
+     */
+    public boolean isClickDebounceEnabled() {
+        return true;
+    }
+
+    /**
+     * Minimum interval in milliseconds between clicks allowed from the same player in this menu.
+     * Defaults to 150ms.
+     */
+    public long getClickDebounceMillis() {
+        return 150L;
+    }
+
     public void open() {
         if (viewer != null) {
             open(viewer);

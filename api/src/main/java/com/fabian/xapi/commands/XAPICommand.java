@@ -92,14 +92,18 @@ public class XAPICommand implements CommandExecutor, TabCompleter {
 
     private void handleInfo(CommandSender sender) {
         DebugLogger.Context dbg = plugin.getDebugLogger();
-        boolean debugEnabled = dbg != null && dbg.isDebug();
+        boolean debugEnabled = dbg != null && dbg.isConfigDebug();
         CommandUtil.send(sender, "&8&m----------------------------------------------");
         CommandUtil.send(sender, "&b&lX-API &7v" + plugin.getDescription().getVersion() + " &8- &fInfo");
         CommandUtil.send(sender, "&8» &7Platform: &f" + ServerSupport.getServerType()
                 + (SchedulerUtil.isFolia() ? " &8(&aFolia&8)" : ""));
         CommandUtil.send(sender, "&8» &7Adventure API: " + (TextUtil.isAdventureAvailable() ? "&aActive" : "&cLegacy fallback"));
+        CommandUtil.send(sender, "&8» &7LuckPerms: " + (com.fabian.xapi.hooks.HookManager.isLuckPermsAvailable() ? "&aHooked" : "&7Not present"));
+        CommandUtil.send(sender, "&8» &7DiscordSRV: " + (com.fabian.xapi.hooks.HookManager.isDiscordSRVAvailable() ? "&aHooked" : "&7Not present"));
+        CommandUtil.send(sender, "&8» &7Vault (Eco/Chat): " + (EconomyUtil.isAvailable() ? "&aEco" : "&7NoEco")
+                + " &8/ " + (com.fabian.xapi.hooks.HookManager.isVaultChatAvailable() ? "&aChat" : "&7NoChat"));
         CommandUtil.send(sender, "&8» &7PlaceholderAPI: " + (TextUtil.isPapiAvailable() ? "&aHooked" : "&7Not present"));
-        CommandUtil.send(sender, "&8» &7Vault Economy: " + (EconomyUtil.isAvailable() ? "&aHooked" : "&7Not present"));
+        CommandUtil.send(sender, "&8» &7MiniPlaceholders: " + (com.fabian.xapi.hooks.HookManager.isMiniPlaceholdersAvailable() ? "&aHooked" : "&7Not present"));
         CommandUtil.send(sender, "&8» &7Debug Mode: " + (debugEnabled ? "&aEnabled" : "&cDisabled"));
         CommandUtil.send(sender, "&8&m----------------------------------------------");
     }
@@ -121,7 +125,7 @@ public class XAPICommand implements CommandExecutor, TabCompleter {
                 return;
             }
         } else {
-            next = !dbg.isDebug();
+            next = !dbg.isConfigDebug();
         }
         dbg.setDebug(next);
         plugin.getConfig().set("debug", next);
