@@ -2,6 +2,7 @@ package com.fabian.xapi.hooks;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
 import java.lang.reflect.Method;
@@ -27,9 +28,10 @@ public final class VaultChatHook {
             return available;
         }
         try {
-            if (Bukkit.getPluginManager().getPlugin("Vault") == null) {
+            Plugin vault = Bukkit.getPluginManager().getPlugin("Vault");
+            if (vault == null || !vault.isEnabled()) {
                 available = false;
-                checked = true;
+                checked = false;
                 return false;
             }
 
@@ -37,7 +39,7 @@ public final class VaultChatHook {
             RegisteredServiceProvider<?> rsp = Bukkit.getServicesManager().getRegistration(chatClass);
             if (rsp == null || rsp.getProvider() == null) {
                 available = false;
-                checked = true;
+                checked = false;
                 return false;
             }
 
@@ -47,10 +49,10 @@ public final class VaultChatHook {
             getPrimaryGroupMethod = chatClass.getMethod("getPrimaryGroup", Player.class);
 
             available = true;
+            checked = true;
         } catch (Throwable ignored) {
             available = false;
-        } finally {
-            checked = true;
+            checked = false;
         }
         return available;
     }

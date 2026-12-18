@@ -1,5 +1,6 @@
 package com.fabian.xapi.utils;
 
+import com.fabian.xapi.XAPI;
 import com.fabian.xapi.colors.TextUtil;
 import com.fabian.xapi.scheduler.SchedulerUtil;
 import org.bukkit.Bukkit;
@@ -7,6 +8,9 @@ import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.Locale;
@@ -22,6 +26,7 @@ public final class BossBarUtil {
 
     private static final boolean HAS_BOSS_BAR;
     private static final Map<UUID, SchedulerUtil.TaskWrapper> TIMED_TASKS = new ConcurrentHashMap<>();
+    private static volatile Plugin registeredHost;
 
     static {
         boolean supported = false;
@@ -38,6 +43,32 @@ public final class BossBarUtil {
     private BossBarUtil() {
     }
 
+    public static synchronized void register(Plugin plugin) {
+        if (plugin == null || !plugin.isEnabled()) return;
+        if (registeredHost != null && registeredHost.isEnabled()) {
+            return;
+        }
+        plugin.getServer().getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onPlayerQuit(PlayerQuitEvent event) {
+                hide(event.getPlayer());
+            }
+        }, plugin);
+        registeredHost = plugin;
+    }
+
+    private static void ensureQuitListenerRegistered(Plugin candidate) {
+        if (registeredHost != null && registeredHost.isEnabled()) {
+            return;
+        }
+        Plugin target = (candidate != null && candidate.isEnabled())
+                ? candidate
+                : (XAPI.isInitialized() ? XAPI.getHostPlugin() : null);
+        if (target != null && target.isEnabled()) {
+            register(target);
+        }
+    }
+
     public static boolean isSupported() {
         return HAS_BOSS_BAR;
     }
@@ -48,6 +79,7 @@ public final class BossBarUtil {
 
     public static void show(Player player, String title, double progress, String color, String style) {
         if (player == null || !player.isOnline()) return;
+        ensureQuitListenerRegistered(null);
         String processed = TextUtil.applyPapi(player, title != null ? title : "");
 
         if (!HAS_BOSS_BAR) {
@@ -63,6 +95,7 @@ public final class BossBarUtil {
     public static void showTimed(Plugin plugin, Player player, String title, long durationTicks,
                                  String color, String style) {
         if (player == null || !player.isOnline()) return;
+        ensureQuitListenerRegistered(plugin);
         show(player, title, 1.0, color, style);
 
         UUID uuid = player.getUniqueId();

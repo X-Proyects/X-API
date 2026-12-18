@@ -158,13 +158,20 @@ public class SchemaMigrator {
 
                 conn.commit();
             } catch (SQLException ex) {
-                conn.rollback();
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    ex.addSuppressed(rollbackEx);
+                }
                 if (plugin != null) {
                     plugin.getLogger().severe("[Database] Failed to apply migration V" + script.version + " (" + script.scriptName + "): " + ex.getMessage());
                 }
                 throw ex;
             } finally {
-                conn.setAutoCommit(originalAutoCommit);
+                try {
+                    conn.setAutoCommit(originalAutoCommit);
+                } catch (SQLException ignored) {
+                }
             }
         }
     }

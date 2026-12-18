@@ -19,6 +19,7 @@ public class DatabaseConfig {
     private final String username;
     private final String password;
     private final boolean ssl;
+    private final boolean allowPublicKeyRetrieval;
     private final int maxPoolSize;
     private final int minIdle;
     private final long connectionTimeoutMillis;
@@ -36,6 +37,9 @@ public class DatabaseConfig {
         this.username = builder.username != null ? builder.username : "root";
         this.password = builder.password != null ? builder.password : "";
         this.ssl = builder.ssl;
+        this.allowPublicKeyRetrieval = builder.allowPublicKeyRetrieval != null
+                ? builder.allowPublicKeyRetrieval
+                : !this.ssl;
         this.maxPoolSize = builder.maxPoolSize > 0 ? builder.maxPoolSize : 10;
         this.minIdle = builder.minIdle >= 0 ? builder.minIdle : 2;
         this.connectionTimeoutMillis = builder.connectionTimeoutMillis > 0 ? builder.connectionTimeoutMillis : 30000L;
@@ -66,12 +70,18 @@ public class DatabaseConfig {
             File file = defaultSqliteFile != null ? new File(defaultSqliteFile.getParentFile(), fileName) : new File(fileName);
             b.sqliteFile(file);
         } else {
+            boolean ssl = section.getBoolean("ssl", false);
             b.host(section.getString("host", "localhost"))
              .port(section.getInt("port", 3306))
              .database(section.getString("database", "minecraft"))
              .username(section.getString("username", "root"))
              .password(section.getString("password", ""))
-             .ssl(section.getBoolean("ssl", false));
+             .ssl(ssl);
+            if (section.contains("allow-public-key-retrieval")) {
+                b.allowPublicKeyRetrieval(section.getBoolean("allow-public-key-retrieval"));
+            } else if (section.contains("allowPublicKeyRetrieval")) {
+                b.allowPublicKeyRetrieval(section.getBoolean("allowPublicKeyRetrieval"));
+            }
         }
 
         b.maxPoolSize(section.getInt("pool.max-size", section.getInt("max-pool-size", 10)))
@@ -116,6 +126,10 @@ public class DatabaseConfig {
         return ssl;
     }
 
+    public boolean isAllowPublicKeyRetrieval() {
+        return allowPublicKeyRetrieval;
+    }
+
     public int getMaxPoolSize() {
         return maxPoolSize;
     }
@@ -149,7 +163,11 @@ public class DatabaseConfig {
             String path = sqliteFile != null ? sqliteFile.getAbsolutePath() : "database.db";
             return String.format(java.util.Locale.ROOT, type.getUrlPattern(), path);
         }
-        return String.format(java.util.Locale.ROOT, type.getUrlPattern(), host, port, database, ssl);
+        String url = String.format(java.util.Locale.ROOT, type.getUrlPattern(), host, port, database, ssl);
+        if (type == DatabaseType.MYSQL && allowPublicKeyRetrieval) {
+            url += "&allowPublicKeyRetrieval=true";
+        }
+        return url;
     }
 
     public static final class Builder {
@@ -161,6 +179,7 @@ public class DatabaseConfig {
         private String username = "root";
         private String password = "";
         private boolean ssl = false;
+        private Boolean allowPublicKeyRetrieval;
         private int maxPoolSize = 10;
         private int minIdle = 2;
         private long connectionTimeoutMillis = 30000L;
@@ -206,6 +225,11 @@ public class DatabaseConfig {
 
         public Builder ssl(boolean ssl) {
             this.ssl = ssl;
+            return this;
+        }
+
+        public Builder allowPublicKeyRetrieval(boolean allowPublicKeyRetrieval) {
+            this.allowPublicKeyRetrieval = allowPublicKeyRetrieval;
             return this;
         }
 

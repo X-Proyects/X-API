@@ -2,6 +2,7 @@ package com.fabian.xapi.hooks;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.Method;
 import java.util.UUID;
@@ -37,9 +38,10 @@ public final class LuckPermsHook {
             return available;
         }
         try {
-            if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
+            Plugin lpPlugin = Bukkit.getPluginManager().getPlugin("LuckPerms");
+            if (lpPlugin == null || !lpPlugin.isEnabled()) {
                 available = false;
-                checked = true;
+                checked = false;
                 return false;
             }
 
@@ -48,7 +50,7 @@ public final class LuckPermsHook {
             luckPermsInstance = getMethod.invoke(null);
             if (luckPermsInstance == null) {
                 available = false;
-                checked = true;
+                checked = false;
                 return false;
             }
 
@@ -80,10 +82,10 @@ public final class LuckPermsHook {
             getWeightMethod = groupClass.getMethod("getWeight");
 
             available = true;
+            checked = true;
         } catch (Throwable ignored) {
             available = false;
-        } finally {
-            checked = true;
+            checked = false;
         }
         return available;
     }

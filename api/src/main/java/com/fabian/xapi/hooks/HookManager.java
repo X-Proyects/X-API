@@ -4,6 +4,8 @@ import com.fabian.xapi.colors.TextUtil;
 import com.fabian.xapi.utils.EconomyUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Unified integration facade for X-Projects plugins.
@@ -43,12 +45,18 @@ public final class HookManager {
             synchronized (HookManager.class) {
                 if (!miniPlaceholdersChecked) {
                     try {
-                        miniPlaceholdersAvailable = Bukkit.getPluginManager().getPlugin("MiniPlaceholders") != null
-                                && Class.forName("io.github.miniplaceholders.api.MiniPlaceholders") != null;
+                        Plugin plugin = Bukkit.getPluginManager().getPlugin("MiniPlaceholders");
+                        if (plugin != null && plugin.isEnabled()
+                                && Class.forName("io.github.miniplaceholders.api.MiniPlaceholders") != null) {
+                            miniPlaceholdersAvailable = true;
+                            miniPlaceholdersChecked = true;
+                        } else {
+                            miniPlaceholdersAvailable = false;
+                            miniPlaceholdersChecked = false;
+                        }
                     } catch (Throwable ignored) {
                         miniPlaceholdersAvailable = false;
-                    } finally {
-                        miniPlaceholdersChecked = true;
+                        miniPlaceholdersChecked = false;
                     }
                 }
             }
@@ -130,6 +138,29 @@ public final class HookManager {
     public static int getGroupWeight(String groupName) {
         if (groupName == null || !isLuckPermsAvailable()) return 0;
         return LuckPermsHook.getGroupWeight(groupName);
+    }
+
+    /**
+     * Forwards a player chat message through DiscordSRV's {@code processChatMessage} pipeline
+     * on the {@code "global"} channel, preserving webhooks, avatars, and chat formats.
+     */
+    public static boolean sendDiscordChat(Player player, String message) {
+        return DiscordSRVHook.processChatMessage(player, message);
+    }
+
+    /**
+     * Forwards a player chat message through DiscordSRV's {@code processChatMessage} pipeline
+     * for a specific DiscordSRV channel and Bukkit event.
+     */
+    public static boolean sendDiscordChat(Player player, String message, String channel, Event event) {
+        return DiscordSRVHook.processChatMessage(player, message, channel, event);
+    }
+
+    /**
+     * Forwards a player chat message through DiscordSRV's {@code processChatMessage} pipeline.
+     */
+    public static boolean sendDiscordChat(Player player, String message, String channel, boolean cancelled, Event event) {
+        return DiscordSRVHook.processChatMessage(player, message, channel, cancelled, event);
     }
 
     /**

@@ -60,8 +60,9 @@ public final class XAPIPlugin extends JavaPlugin {
         this.debugLogger = DebugLogger.forPlugin(this, "X-API");
         this.debugLogger.setDebug(getConfig().getBoolean("debug", false));
 
-        // Register shared MenuListener
+        // Register shared MenuListener and BossBarUtil quit cleanup
         MenuListener.register(this);
+        BossBarUtil.register(this);
 
         // Check for updates
         if (getConfig().getBoolean("updates.check", true) && SPIGOT_RESOURCE_ID > 0) {

@@ -4,12 +4,14 @@
 🚀 X-API v1.8 - Changelog
 
 ## ✨ New Features
-- **Unified Integrations (`HookManager`)**: Added reflection-based hooks for **LuckPerms** (prefix, suffix, primary group, group weights), **Vault Chat** (fallback prefixes and groups), **DiscordSRV** (global chat and alert dispatch), and **MiniPlaceholders** tag integration with zero hard dependencies in `pom.xml`.
-- **Internal EventBus (`XEventBus`)**: Added a thread-safe, ultra-lightweight internal event bus with execution priorities (`EventPriority`), cancellation support (`XCancellable`), and synchronous/asynchronous dispatches (`XEventBus.global()`, `XAPI.getEventBus()`) for seamless inter-plugin communication across X-Projects.
-- **Database & Migration Engine (`DatabaseManager` & `SchemaMigrator`)**: Added connection pooling powered by HikariCP (supporting SQLite, MySQL, and MariaDB) with runtime driver downloads via Libby (`XAPI.loadDatabaseLibraries`) and automated transactional schema migrations (`V1__init.sql`, `V2__add_column.sql`) tracked in `xapi_schema_history`.
+- **Unified Integrations (`HookManager`)**: Added reflection-based hooks for **LuckPerms** (prefix, suffix, primary group, group weights), **Vault Chat** (fallback prefixes and groups), **DiscordSRV** (player chat forwarding via `processChatMessage` / `sendDiscordChat` preserving webhooks, avatars, and formats, plus direct channel messages and alerts), and **MiniPlaceholders** tag integration with zero hard dependencies in `pom.xml`.
+- **Internal EventBus (`XEventBus`)**: Added a thread-safe, ultra-lightweight internal event bus with global `EventPriority` ordering across event class hierarchies, cancellation support (`XCancellable`), and synchronous/asynchronous dispatches (`XEventBus.global()`, `XAPI.getEventBus()`) for seamless inter-plugin communication across X-Projects.
+- **Database & Migration Engine (`DatabaseManager` & `SchemaMigrator`)**: Added connection pooling powered by HikariCP (supporting SQLite, MySQL 8+ with `allowPublicKeyRetrieval` handling, and MariaDB) with runtime driver downloads via Libby (`XAPI.loadDatabaseLibraries`) and automated transactional schema migrations (`V1__init.sql`, `V2__add_column.sql`) tracked in `xapi_schema_history`.
 
 ## ⚡ Improvements
 - **Menu Anti-Dupe & Click Debounce**: Added client click debouncing (`Menu#isClickDebounceEnabled()`, `Menu#getClickDebounceMillis()`) in `MenuListener` with automatic per-player cooldowns to prevent rapid packet flooding and item duplication exploits.
+- **Load-Order Resilient Hooks & `softdepend`**: Declared `softdepend: [Vault, LuckPerms, PlaceholderAPI, MiniPlaceholders, DiscordSRV]` in `plugin.yml` and prevented hooks (`LuckPermsHook`, `VaultChatHook`, `DiscordSRVHook`, `EconomyUtil`, `HookManager`) from permanently caching `false` before target plugins finish enabling.
+- **`BossBarUtil` Quit Cleanup**: Automatically cleans up active BossBars and timed tasks on `PlayerQuitEvent`.
 - **`/xapi info` Diagnostics**: Expanded runtime status reporting to show hook connectivity for LuckPerms, DiscordSRV, Vault Chat, Vault Economy, PlaceholderAPI, and MiniPlaceholders.
 
 ---

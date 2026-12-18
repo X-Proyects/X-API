@@ -23,6 +23,12 @@ import java.util.logging.Logger;
 public final class XEventBus {
 
     private static final XEventBus GLOBAL = new XEventBus();
+    private static final Comparator<RegisteredHandler<?>> HANDLER_COMPARATOR = new Comparator<RegisteredHandler<?>>() {
+        @Override
+        public int compare(RegisteredHandler<?> a, RegisteredHandler<?> b) {
+            return Integer.compare(a.priority.getSlot(), b.priority.getSlot());
+        }
+    };
 
     private final Map<Class<? extends XEvent>, List<RegisteredHandler<?>>> handlers = new ConcurrentHashMap<>();
 
@@ -98,23 +104,46 @@ public final class XEventBus {
         if (event == null) return null;
 
         Class<?> eventType = event.getClass();
+        List<RegisteredHandler<?>> singleMatch = null;
+        List<RegisteredHandler<?>> combined = null;
+
         for (Map.Entry<Class<? extends XEvent>, List<RegisteredHandler<?>>> entry : handlers.entrySet()) {
             if (entry.getKey().isAssignableFrom(eventType)) {
                 List<RegisteredHandler<?>> list = entry.getValue();
-                for (RegisteredHandler<?> handler : list) {
-                    if (!handler.active) continue;
-                    if (event instanceof XCancellable && ((XCancellable) event).isCancelled() && !handler.ignoreCancelled) {
-                        continue;
-                    }
-                    try {
-                        ((RegisteredHandler<T>) handler).consumer.accept(event);
-                    } catch (Throwable t) {
-                        Plugin p = handler.plugin;
-                        Logger logger = p != null ? p.getLogger() : Bukkit.getLogger();
-                        logger.log(Level.SEVERE, "Could not pass internal event " + eventType.getSimpleName()
-                                + " to " + (p != null ? p.getName() : "XEventBus"), t);
-                    }
+                if (list.isEmpty()) continue;
+                if (combined != null) {
+                    combined.addAll(list);
+                } else if (singleMatch == null) {
+                    singleMatch = list;
+                } else {
+                    combined = new ArrayList<>(singleMatch.size() + list.size());
+                    combined.addAll(singleMatch);
+                    combined.addAll(list);
+                    singleMatch = null;
                 }
+            }
+        }
+
+        List<RegisteredHandler<?>> target = combined != null ? combined : singleMatch;
+        if (target == null || target.isEmpty()) {
+            return event;
+        }
+        if (combined != null) {
+            Collections.sort(combined, HANDLER_COMPARATOR);
+        }
+
+        for (RegisteredHandler<?> handler : target) {
+            if (!handler.active) continue;
+            if (event instanceof XCancellable && ((XCancellable) event).isCancelled() && !handler.ignoreCancelled) {
+                continue;
+            }
+            try {
+                ((RegisteredHandler<T>) handler).consumer.accept(event);
+            } catch (Throwable t) {
+                Plugin p = handler.plugin;
+                Logger logger = p != null ? p.getLogger() : Bukkit.getLogger();
+                logger.log(Level.SEVERE, "Could not pass internal event " + eventType.getSimpleName()
+                        + " to " + (p != null ? p.getName() : "XEventBus"), t);
             }
         }
         return event;
@@ -186,12 +215,7 @@ public final class XEventBus {
 
     private static void sortHandlers(List<RegisteredHandler<?>> list) {
         List<RegisteredHandler<?>> copy = new ArrayList<>(list);
-        Collections.sort(copy, new Comparator<RegisteredHandler<?>>() {
-            @Override
-            public int compare(RegisteredHandler<?> a, RegisteredHandler<?> b) {
-                return Integer.compare(a.priority.getSlot(), b.priority.getSlot());
-            }
-        });
+        Collections.sort(copy, HANDLER_COMPARATOR);
         list.clear();
         list.addAll(copy);
     }

@@ -6,6 +6,7 @@ folia-supported: true
 description: Shared library plugin for the X-Projects plugin suite.
 authors: [Fabián ツ]
 website: https://github.com/orgs/X-Proyects/
+softdepend: [Vault, LuckPerms, PlaceholderAPI, MiniPlaceholders, DiscordSRV]
 
 commands:
   xapi:

@@ -1,13 +1,16 @@
 package com.fabian.xapi.hooks;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.Method;
 
 /**
  * Reflection-based bridge for DiscordSRV integration.
- * Sends global chat, staff alerts, and punishment notifications to Discord channels.
+ * Supports full player chat processing ({@code processChatMessage} with webhooks, avatars,
+ * formats, and filters) as well as direct channel messages and alerts.
  */
 public final class DiscordSRVHook {
 
@@ -17,6 +20,8 @@ public final class DiscordSRVHook {
     private static Plugin discordSrvPlugin;
     private static Method getMainTextChannelMethod;
     private static Method getDestinationTextChannelMethod;
+    private static Method processChatMessage5Method;
+    private static Method processChatMessage4Method;
 
     private DiscordSRVHook() {
     }
@@ -29,7 +34,7 @@ public final class DiscordSRVHook {
             Plugin plugin = Bukkit.getPluginManager().getPlugin("DiscordSRV");
             if (plugin == null || !plugin.isEnabled()) {
                 available = false;
-                checked = true;
+                checked = false;
                 return false;
             }
 
@@ -44,12 +49,24 @@ public final class DiscordSRVHook {
             } catch (NoSuchMethodException ignored) {
             }
 
+            try {
+                processChatMessage5Method = srvClass.getMethod("processChatMessage",
+                        Player.class, String.class, String.class, boolean.class, Event.class);
+            } catch (NoSuchMethodException ignored) {
+            }
+
+            try {
+                processChatMessage4Method = srvClass.getMethod("processChatMessage",
+                        Player.class, String.class, String.class, boolean.class);
+            } catch (NoSuchMethodException ignored) {
+            }
+
             discordSrvPlugin = plugin;
             available = true;
+            checked = true;
         } catch (Throwable ignored) {
             available = false;
-        } finally {
-            checked = true;
+            checked = false;
         }
         return available;
     }
@@ -65,6 +82,51 @@ public final class DiscordSRVHook {
         checked = false;
         available = false;
         discordSrvPlugin = null;
+        getMainTextChannelMethod = null;
+        getDestinationTextChannelMethod = null;
+        processChatMessage5Method = null;
+        processChatMessage4Method = null;
+    }
+
+    /**
+     * Forwards a player's chat message through DiscordSRV's {@code processChatMessage}
+     * pipeline on the default {@code "global"} channel, preserving webhooks, avatars,
+     * chat formatting, and filters.
+     */
+    public static boolean processChatMessage(Player player, String message) {
+        return processChatMessage(player, message, "global", false, null);
+    }
+
+    /**
+     * Forwards a player's chat message through DiscordSRV's {@code processChatMessage}
+     * pipeline for the given channel and originating Bukkit event.
+     */
+    public static boolean processChatMessage(Player player, String message, String channel, Event event) {
+        return processChatMessage(player, message, channel, false, event);
+    }
+
+    /**
+     * Forwards a player's chat message through DiscordSRV's {@code processChatMessage}
+     * pipeline with full control over channel, cancelled flag, and Bukkit event context.
+     */
+    public static boolean processChatMessage(Player player, String message, String channel, boolean cancelled, Event event) {
+        if (player == null || message == null || message.trim().isEmpty() || !isAvailable()) {
+            return false;
+        }
+        String targetChannel = (channel != null && !channel.trim().isEmpty()) ? channel : "global";
+        try {
+            if (processChatMessage5Method != null) {
+                processChatMessage5Method.invoke(discordSrvPlugin, player, message, targetChannel, cancelled, event);
+                return true;
+            }
+            if (processChatMessage4Method != null) {
+                processChatMessage4Method.invoke(discordSrvPlugin, player, message, targetChannel, cancelled);
+                return true;
+            }
+            return false;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static boolean sendMessage(String message) {

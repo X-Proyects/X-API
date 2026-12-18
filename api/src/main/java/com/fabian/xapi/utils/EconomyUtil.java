@@ -2,6 +2,7 @@ package com.fabian.xapi.utils;
 
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
 import java.lang.reflect.Method;
@@ -32,8 +33,9 @@ public final class EconomyUtil {
         if (checked) return;
         synchronized (EconomyUtil.class) {
             if (checked) return;
-            resolveProvider();
-            checked = true;
+            if (resolveProvider()) {
+                checked = true;
+            }
         }
     }
 
@@ -41,20 +43,21 @@ public final class EconomyUtil {
      * Re-scans Bukkit's {@code ServicesManager} for a Vault {@code Economy} provider.
      */
     public static synchronized boolean refresh() {
-        resolveProvider();
-        checked = true;
-        return economyProvider != null;
+        boolean found = resolveProvider();
+        checked = found;
+        return found;
     }
 
-    private static void resolveProvider() {
+    private static boolean resolveProvider() {
         economyProvider = null;
         try {
-            if (Bukkit.getServer() == null) return;
-            if (Bukkit.getPluginManager().getPlugin("Vault") == null) return;
+            if (Bukkit.getServer() == null) return false;
+            Plugin vault = Bukkit.getPluginManager().getPlugin("Vault");
+            if (vault == null || !vault.isEnabled()) return false;
 
             Class<?> ecoClass = Class.forName("net.milkbowl.vault.economy.Economy");
             RegisteredServiceProvider<?> rsp = Bukkit.getServicesManager().getRegistration(ecoClass);
-            if (rsp == null || rsp.getProvider() == null) return;
+            if (rsp == null || rsp.getProvider() == null) return false;
 
             Object provider = rsp.getProvider();
             economyClass = ecoClass;
@@ -70,8 +73,10 @@ public final class EconomyUtil {
             responseSuccessMethod = responseClass.getMethod("transactionSuccess");
 
             economyProvider = provider;
+            return true;
         } catch (Throwable ignored) {
             economyProvider = null;
+            return false;
         }
     }
 
