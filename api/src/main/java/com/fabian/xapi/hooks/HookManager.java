@@ -16,6 +16,7 @@ public final class HookManager {
 
     private static volatile boolean miniPlaceholdersChecked = false;
     private static volatile boolean miniPlaceholdersAvailable = false;
+    private static volatile long miniPlaceholdersNextRetryAt = 0L;
 
     private HookManager() {
     }
@@ -41,24 +42,41 @@ public final class HookManager {
     }
 
     public static boolean isMiniPlaceholdersAvailable() {
-        if (!miniPlaceholdersChecked) {
-            synchronized (HookManager.class) {
-                if (!miniPlaceholdersChecked) {
-                    try {
-                        Plugin plugin = Bukkit.getPluginManager().getPlugin("MiniPlaceholders");
-                        if (plugin != null && plugin.isEnabled()
-                                && Class.forName("io.github.miniplaceholders.api.MiniPlaceholders") != null) {
-                            miniPlaceholdersAvailable = true;
-                            miniPlaceholdersChecked = true;
-                        } else {
-                            miniPlaceholdersAvailable = false;
-                            miniPlaceholdersChecked = false;
-                        }
-                    } catch (Throwable ignored) {
-                        miniPlaceholdersAvailable = false;
-                        miniPlaceholdersChecked = false;
-                    }
+        if (miniPlaceholdersChecked) {
+            return miniPlaceholdersAvailable;
+        }
+        long now = System.currentTimeMillis();
+        if (now < miniPlaceholdersNextRetryAt) {
+            return false;
+        }
+        synchronized (HookManager.class) {
+            if (miniPlaceholdersChecked) {
+                return miniPlaceholdersAvailable;
+            }
+            now = System.currentTimeMillis();
+            if (now < miniPlaceholdersNextRetryAt) {
+                return false;
+            }
+            try {
+                Plugin plugin = Bukkit.getPluginManager().getPlugin("MiniPlaceholders");
+                if (plugin == null) {
+                    miniPlaceholdersAvailable = false;
+                    miniPlaceholdersChecked = true;
+                } else if (!plugin.isEnabled()) {
+                    miniPlaceholdersAvailable = false;
+                    miniPlaceholdersChecked = false;
+                    miniPlaceholdersNextRetryAt = now + 1000L;
+                } else if (Class.forName("io.github.miniplaceholders.api.MiniPlaceholders") != null) {
+                    miniPlaceholdersAvailable = true;
+                    miniPlaceholdersChecked = true;
+                    miniPlaceholdersNextRetryAt = 0L;
+                } else {
+                    miniPlaceholdersAvailable = false;
+                    miniPlaceholdersChecked = true;
                 }
+            } catch (Throwable ignored) {
+                miniPlaceholdersAvailable = false;
+                miniPlaceholdersChecked = true;
             }
         }
         return miniPlaceholdersAvailable;
@@ -194,5 +212,6 @@ public final class HookManager {
         DiscordSRVHook.reset();
         miniPlaceholdersChecked = false;
         miniPlaceholdersAvailable = false;
+        miniPlaceholdersNextRetryAt = 0L;
     }
 }

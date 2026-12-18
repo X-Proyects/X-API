@@ -16,6 +16,7 @@ public final class DiscordSRVHook {
 
     private static volatile boolean checked = false;
     private static volatile boolean available = false;
+    private static volatile long nextRetryAt = 0L;
 
     private static Plugin discordSrvPlugin;
     private static Method getMainTextChannelMethod;
@@ -30,11 +31,21 @@ public final class DiscordSRVHook {
         if (checked) {
             return available;
         }
+        long now = System.currentTimeMillis();
+        if (now < nextRetryAt) {
+            return false;
+        }
         try {
             Plugin plugin = Bukkit.getPluginManager().getPlugin("DiscordSRV");
-            if (plugin == null || !plugin.isEnabled()) {
+            if (plugin == null) {
+                available = false;
+                checked = true;
+                return false;
+            }
+            if (!plugin.isEnabled()) {
                 available = false;
                 checked = false;
+                nextRetryAt = now + 1000L;
                 return false;
             }
 
@@ -64,23 +75,29 @@ public final class DiscordSRVHook {
             discordSrvPlugin = plugin;
             available = true;
             checked = true;
+            nextRetryAt = 0L;
         } catch (Throwable ignored) {
             available = false;
             checked = false;
+            nextRetryAt = now + 1000L;
         }
         return available;
     }
 
     public static boolean isAvailable() {
-        if (!checked) {
-            return checkAvailable();
+        if (checked) {
+            return available && discordSrvPlugin != null && discordSrvPlugin.isEnabled();
         }
-        return available && discordSrvPlugin != null && discordSrvPlugin.isEnabled();
+        if (System.currentTimeMillis() < nextRetryAt) {
+            return false;
+        }
+        return checkAvailable();
     }
 
     public static synchronized void reset() {
         checked = false;
         available = false;
+        nextRetryAt = 0L;
         discordSrvPlugin = null;
         getMainTextChannelMethod = null;
         getDestinationTextChannelMethod = null;

@@ -16,6 +16,7 @@ public final class LuckPermsHook {
 
     private static volatile boolean checked = false;
     private static volatile boolean available = false;
+    private static volatile long nextRetryAt = 0L;
 
     private static Object luckPermsInstance;
     private static Object userManager;
@@ -37,11 +38,21 @@ public final class LuckPermsHook {
         if (checked) {
             return available;
         }
+        long now = System.currentTimeMillis();
+        if (now < nextRetryAt) {
+            return false;
+        }
         try {
             Plugin lpPlugin = Bukkit.getPluginManager().getPlugin("LuckPerms");
-            if (lpPlugin == null || !lpPlugin.isEnabled()) {
+            if (lpPlugin == null) {
+                available = false;
+                checked = true;
+                return false;
+            }
+            if (!lpPlugin.isEnabled()) {
                 available = false;
                 checked = false;
+                nextRetryAt = now + 1000L;
                 return false;
             }
 
@@ -51,6 +62,7 @@ public final class LuckPermsHook {
             if (luckPermsInstance == null) {
                 available = false;
                 checked = false;
+                nextRetryAt = now + 1000L;
                 return false;
             }
 
@@ -83,23 +95,29 @@ public final class LuckPermsHook {
 
             available = true;
             checked = true;
+            nextRetryAt = 0L;
         } catch (Throwable ignored) {
             available = false;
             checked = false;
+            nextRetryAt = now + 1000L;
         }
         return available;
     }
 
     public static boolean isAvailable() {
-        if (!checked) {
-            return checkAvailable();
+        if (checked) {
+            return available;
         }
-        return available;
+        if (System.currentTimeMillis() < nextRetryAt) {
+            return false;
+        }
+        return checkAvailable();
     }
 
     public static synchronized void reset() {
         checked = false;
         available = false;
+        nextRetryAt = 0L;
         luckPermsInstance = null;
         userManager = null;
         groupManager = null;

@@ -129,7 +129,14 @@ public class DatabaseManager implements Closeable {
     public boolean isConnected() {
         if (dataSource == null) return false;
         try (Connection conn = getConnection()) {
-            return conn != null && !conn.isClosed();
+            if (conn == null || conn.isClosed()) {
+                return false;
+            }
+            try {
+                return conn.isValid(1);
+            } catch (java.sql.SQLFeatureNotSupportedException | AbstractMethodError | UnsupportedOperationException ignored) {
+                return true;
+            }
         } catch (SQLException ignored) {
             return false;
         }

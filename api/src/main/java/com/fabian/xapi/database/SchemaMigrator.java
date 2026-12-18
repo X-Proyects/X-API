@@ -198,56 +198,129 @@ public class SchemaMigrator {
 
     private static List<String> splitStatements(String script) {
         List<String> list = new ArrayList<>();
+        if (script == null || script.isEmpty()) {
+            return list;
+        }
         StringBuilder current = new StringBuilder();
+        int len = script.length();
+        boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
+        boolean inBacktick = false;
+        boolean inLineComment = false;
         boolean inBlockComment = false;
 
-        String[] lines = script.split("\r?\n");
-        for (String rawLine : lines) {
-            String line = rawLine.trim();
-            if (inBlockComment) {
-                if (line.contains("*/")) {
-                    inBlockComment = false;
-                    line = line.substring(line.indexOf("*/") + 2).trim();
-                } else {
-                    continue;
+        for (int i = 0; i < len; i++) {
+            char c = script.charAt(i);
+            char next = (i + 1 < len) ? script.charAt(i + 1) : '\0';
+
+            if (inLineComment) {
+                if (c == '\n') {
+                    inLineComment = false;
+                    current.append('\n');
                 }
-            }
-            if (line.startsWith("/*")) {
-                if (line.contains("*/")) {
-                    line = line.substring(line.indexOf("*/") + 2).trim();
-                } else {
-                    inBlockComment = true;
-                    continue;
-                }
-            }
-            if (line.startsWith("--") || line.startsWith("#")) {
-                continue;
-            }
-            if (line.isEmpty()) {
                 continue;
             }
 
-            current.append(rawLine).append('\n');
-            if (line.endsWith(";")) {
-                String stmt = current.toString().trim();
-                if (stmt.endsWith(";")) {
-                    stmt = stmt.substring(0, stmt.length() - 1).trim();
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    current.append(' ');
+                    i++;
                 }
+                continue;
+            }
+
+            if (inSingleQuote) {
+                current.append(c);
+                if (c == '\\' && next != '\0') {
+                    current.append(next);
+                    i++;
+                } else if (c == '\'') {
+                    if (next == '\'') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        inSingleQuote = false;
+                    }
+                }
+                continue;
+            }
+
+            if (inDoubleQuote) {
+                current.append(c);
+                if (c == '\\' && next != '\0') {
+                    current.append(next);
+                    i++;
+                } else if (c == '"') {
+                    if (next == '"') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        inDoubleQuote = false;
+                    }
+                }
+                continue;
+            }
+
+            if (inBacktick) {
+                current.append(c);
+                if (c == '`') {
+                    if (next == '`') {
+                        current.append(next);
+                        i++;
+                    } else {
+                        inBacktick = false;
+                    }
+                }
+                continue;
+            }
+
+            if (c == '-' && next == '-') {
+                inLineComment = true;
+                i++;
+                continue;
+            }
+            if (c == '#') {
+                inLineComment = true;
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                inBlockComment = true;
+                i++;
+                continue;
+            }
+            if (c == '\'') {
+                inSingleQuote = true;
+                current.append(c);
+                continue;
+            }
+            if (c == '"') {
+                inDoubleQuote = true;
+                current.append(c);
+                continue;
+            }
+            if (c == '`') {
+                inBacktick = true;
+                current.append(c);
+                continue;
+            }
+            if (c == ';') {
+                String stmt = current.toString().trim();
                 if (!stmt.isEmpty()) {
                     list.add(stmt);
                 }
                 current.setLength(0);
+                continue;
+            }
+
+            if (c != '\r') {
+                current.append(c);
             }
         }
 
         String remaining = current.toString().trim();
         if (!remaining.isEmpty()) {
-            if (remaining.endsWith(";")) {
-                remaining = remaining.substring(0, remaining.length() - 1).trim();
-            }
-            if (!remaining.isEmpty()) {
-                list.add(remaining);
-            }
+            list.add(remaining);
         }
         return list;
     }

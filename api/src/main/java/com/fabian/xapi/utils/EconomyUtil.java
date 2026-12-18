@@ -16,6 +16,7 @@ public final class EconomyUtil {
     private static volatile Object economyProvider;
     private static volatile Class<?> economyClass;
     private static volatile boolean checked = false;
+    private static volatile long nextRetryAt = 0L;
 
     private static volatile Method getBalanceMethod;
     private static volatile Method hasMethod;
@@ -31,10 +32,14 @@ public final class EconomyUtil {
 
     private static void ensureHooked() {
         if (checked) return;
+        if (System.currentTimeMillis() < nextRetryAt) return;
         synchronized (EconomyUtil.class) {
             if (checked) return;
-            if (resolveProvider()) {
+            long now = System.currentTimeMillis();
+            if (now < nextRetryAt) return;
+            if (resolveProvider(now)) {
                 checked = true;
+                nextRetryAt = 0L;
             }
         }
     }
@@ -43,21 +48,37 @@ public final class EconomyUtil {
      * Re-scans Bukkit's {@code ServicesManager} for a Vault {@code Economy} provider.
      */
     public static synchronized boolean refresh() {
-        boolean found = resolveProvider();
-        checked = found;
+        nextRetryAt = 0L;
+        boolean found = resolveProvider(System.currentTimeMillis());
+        if (found) {
+            checked = true;
+            nextRetryAt = 0L;
+        }
         return found;
     }
 
-    private static boolean resolveProvider() {
+    private static boolean resolveProvider(long now) {
         economyProvider = null;
         try {
             if (Bukkit.getServer() == null) return false;
             Plugin vault = Bukkit.getPluginManager().getPlugin("Vault");
-            if (vault == null || !vault.isEnabled()) return false;
+            if (vault == null) {
+                checked = true;
+                return false;
+            }
+            if (!vault.isEnabled()) {
+                checked = false;
+                nextRetryAt = now + 1000L;
+                return false;
+            }
 
             Class<?> ecoClass = Class.forName("net.milkbowl.vault.economy.Economy");
             RegisteredServiceProvider<?> rsp = Bukkit.getServicesManager().getRegistration(ecoClass);
-            if (rsp == null || rsp.getProvider() == null) return false;
+            if (rsp == null || rsp.getProvider() == null) {
+                checked = false;
+                nextRetryAt = now + 5000L;
+                return false;
+            }
 
             Object provider = rsp.getProvider();
             economyClass = ecoClass;
@@ -76,6 +97,8 @@ public final class EconomyUtil {
             return true;
         } catch (Throwable ignored) {
             economyProvider = null;
+            checked = false;
+            nextRetryAt = now + 5000L;
             return false;
         }
     }

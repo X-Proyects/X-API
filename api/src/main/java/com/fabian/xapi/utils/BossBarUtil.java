@@ -104,11 +104,18 @@ public final class BossBarUtil {
             prev.cancel();
         }
         if (plugin != null && plugin.isEnabled() && durationTicks > 0L) {
+            final SchedulerUtil.TaskWrapper[] holder = new SchedulerUtil.TaskWrapper[1];
             SchedulerUtil.TaskWrapper task = SchedulerUtil.runEntityDelayed(plugin, player, () -> {
-                TIMED_TASKS.remove(uuid);
-                hide(player);
+                SchedulerUtil.TaskWrapper self = holder[0];
+                if (self != null && TIMED_TASKS.remove(uuid, self)) {
+                    hide(player);
+                }
             }, durationTicks);
-            TIMED_TASKS.put(uuid, task);
+            holder[0] = task;
+            SchedulerUtil.TaskWrapper replaced = TIMED_TASKS.put(uuid, task);
+            if (replaced != null && replaced != task) {
+                replaced.cancel();
+            }
         }
     }
 

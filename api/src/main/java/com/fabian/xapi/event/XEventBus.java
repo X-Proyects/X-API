@@ -214,10 +214,7 @@ public final class XEventBus {
     }
 
     private static void sortHandlers(List<RegisteredHandler<?>> list) {
-        List<RegisteredHandler<?>> copy = new ArrayList<>(list);
-        Collections.sort(copy, HANDLER_COMPARATOR);
-        list.clear();
-        list.addAll(copy);
+        list.sort(HANDLER_COMPARATOR);
     }
 
     private static final class RegisteredHandler<T extends XEvent> implements XSubscription {

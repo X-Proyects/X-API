@@ -14,6 +14,7 @@ public final class VaultChatHook {
 
     private static volatile boolean checked = false;
     private static volatile boolean available = false;
+    private static volatile long nextRetryAt = 0L;
 
     private static Object chatProvider;
     private static Method getPlayerPrefixMethod;
@@ -27,11 +28,21 @@ public final class VaultChatHook {
         if (checked) {
             return available;
         }
+        long now = System.currentTimeMillis();
+        if (now < nextRetryAt) {
+            return false;
+        }
         try {
             Plugin vault = Bukkit.getPluginManager().getPlugin("Vault");
-            if (vault == null || !vault.isEnabled()) {
+            if (vault == null) {
+                available = false;
+                checked = true;
+                return false;
+            }
+            if (!vault.isEnabled()) {
                 available = false;
                 checked = false;
+                nextRetryAt = now + 1000L;
                 return false;
             }
 
@@ -40,6 +51,7 @@ public final class VaultChatHook {
             if (rsp == null || rsp.getProvider() == null) {
                 available = false;
                 checked = false;
+                nextRetryAt = now + 5000L;
                 return false;
             }
 
@@ -50,23 +62,29 @@ public final class VaultChatHook {
 
             available = true;
             checked = true;
+            nextRetryAt = 0L;
         } catch (Throwable ignored) {
             available = false;
             checked = false;
+            nextRetryAt = now + 5000L;
         }
         return available;
     }
 
     public static boolean isAvailable() {
-        if (!checked) {
-            return checkAvailable();
+        if (checked) {
+            return available;
         }
-        return available;
+        if (System.currentTimeMillis() < nextRetryAt) {
+            return false;
+        }
+        return checkAvailable();
     }
 
     public static synchronized void reset() {
         checked = false;
         available = false;
+        nextRetryAt = 0L;
         chatProvider = null;
     }
 

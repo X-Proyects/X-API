@@ -14,6 +14,8 @@ import com.fabian.xapi.utils.CooldownUtil;
 import com.fabian.xapi.utils.DebugLogger;
 import com.fabian.xapi.utils.LogUtil;
 import java.sql.SQLException;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.function.Function;
 import net.byteflux.libby.BukkitLibraryManager;
 import net.byteflux.libby.Library;
@@ -36,6 +38,8 @@ public final class XAPI {
 
     private static volatile boolean initialized = false;
     private static volatile boolean adventureLoaded = false;
+    private static volatile boolean baseDatabaseLibsLoaded = false;
+    private static final Set<DatabaseType> loadedDatabaseDrivers = EnumSet.noneOf(DatabaseType.class);
     private static Plugin hostPlugin;
     private static BukkitLibraryManager libraryManager;
 
@@ -191,13 +195,28 @@ public final class XAPI {
 
     /**
      * Downloads and loads database dependencies (SLF4J, HikariCP, and JDBC driver)
-     * at runtime via X-API's library manager.
+     * at runtime via X-API's library manager. Already-loaded base libraries and
+     * drivers per {@link DatabaseType} are cached and skipped on subsequent calls.
      */
     public static synchronized void loadDatabaseLibraries(DatabaseType type) {
         ensureInitialized();
-        loadLibrary("org.slf4j", "slf4j-api", "1.7.36");
-        loadLibrary("org.slf4j", "slf4j-nop", "1.7.36");
-        loadLibrary("com.zaxxer", "HikariCP", "4.0.3");
+        if (!baseDatabaseLibsLoaded) {
+            boolean hikariPresent = false;
+            try {
+                Class.forName("com.zaxxer.hikari.HikariConfig");
+                hikariPresent = true;
+            } catch (ClassNotFoundException ignored) {
+            }
+            if (!hikariPresent) {
+                loadLibrary("org.slf4j", "slf4j-api", "1.7.36");
+                loadLibrary("org.slf4j", "slf4j-nop", "1.7.36");
+                loadLibrary("com.zaxxer", "HikariCP", "4.0.3");
+            }
+            baseDatabaseLibsLoaded = true;
+        }
+        if (type == null || loadedDatabaseDrivers.contains(type)) {
+            return;
+        }
         if (type == DatabaseType.SQLITE) {
             loadLibrary("org.xerial", "sqlite-jdbc", "3.45.1.0");
         } else if (type == DatabaseType.MYSQL) {
@@ -205,6 +224,7 @@ public final class XAPI {
         } else if (type == DatabaseType.MARIADB) {
             loadLibrary("org.mariadb.jdbc", "mariadb-java-client", "2.7.10");
         }
+        loadedDatabaseDrivers.add(type);
     }
 
     public static Plugin getHostPlugin() {
